@@ -3,3 +3,7 @@
 local.properties
 *.jks
 *.keystore
+
+# Local Python evidence tooling
+__pycache__/
+*.py[cod]

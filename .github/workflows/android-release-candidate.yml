@@ -1,0 +1,97 @@
+name: Android release candidate (build only)
+run-name: "Android RC build ${{ inputs.expected_sha }} version ${{ inputs.version_code }}"
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        required: true
+        type: string
+      expected_tree:
+        required: true
+        type: string
+      version_code:
+        required: true
+        type: string
+      candidate_id:
+        description: Repository-bound candidate allocated by the existing coordinator
+        required: true
+        type: string
+permissions:
+  contents: read
+  checks: read
+concurrency:
+  group: android-release-candidate-build
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository_id == '1498223820' && github.ref == 'refs/heads/main' && github.actor == 'arthexis' && github.triggering_actor == 'arthexis' && github.run_attempt == '1' && vars.ANDROID_RC_EXTERNAL_BUILD_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      EXPECTED_TREE: ${{ inputs.expected_tree }}
+      VERSION_CODE: ${{ inputs.version_code }}
+      CANDIDATE_ID: ${{ inputs.candidate_id }}
+    steps:
+      - name: Validate current reviewed source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ && "$EXPECTED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$EXPECTED_TREE" =~ ^[0-9a-f]{40}$ && "$CANDIDATE_ID" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]]
+          (( VERSION_CODE <= 2100000000 ))
+          gh api "repos/$GITHUB_REPOSITORY/branches/main" | jq -e --arg sha "$EXPECTED_SHA" '.protected == true and .commit.sha == $sha' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_SHA/check-runs?per_page=100" | jq -e '.total_count == (.check_runs|length) and ([.check_runs[] | select(.name=="CI" and .app.id==15368 and .status=="completed" and .conclusion=="success")]|length)==1' >/dev/null
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.expected_sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+          cache-read-only: true
+      - name: Build exact unsigned candidate
+        shell: bash
+        env:
+          GWAY_ANDROID_FCM_APP_ID: ${{ vars.GWAY_ANDROID_FCM_APP_ID }}
+          GWAY_ANDROID_FCM_SENDER_ID: ${{ vars.GWAY_ANDROID_FCM_SENDER_ID }}
+          GWAY_ANDROID_FCM_API_KEY: ${{ vars.GWAY_ANDROID_FCM_API_KEY }}
+          GWAY_ANDROID_FCM_PROJECT_ID: ${{ vars.GWAY_ANDROID_FCM_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          export SOURCE_TREE="$(git rev-parse HEAD^{tree})"
+          test "$SOURCE_TREE" = "$EXPECTED_TREE"
+          test -n "$GWAY_ANDROID_FCM_APP_ID" && test -n "$GWAY_ANDROID_FCM_SENDER_ID" && test -n "$GWAY_ANDROID_FCM_API_KEY" && test -n "$GWAY_ANDROID_FCM_PROJECT_ID"
+          export GWAY_ANDROID_VERSION_CODE="$VERSION_CODE" GWAY_ANDROID_VERSION_NAME="0.2.$VERSION_CODE"
+          unset GWAY_APK_KEYSTORE GWAY_APK_KEY_ALIAS GWAY_APK_KEY_PASSWORD GWAY_APK_STORE_PASSWORD
+          python3 -c 'import sys, os; sys.path.insert(0,"scripts"); from rc_manifest import candidate_id, require; require(candidate_id(os.environ["EXPECTED_SHA"], os.environ["SOURCE_TREE"], int(os.environ["VERSION_CODE"])) == os.environ["CANDIDATE_ID"], "candidate_identity_mismatch")'
+          gradle :app:assembleRelease --no-daemon
+          APK=app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$APK"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT="$SDK/build-tools/35.0.0/aapt"
+          test -x "$AAPT" && test -x "$SDK/build-tools/35.0.0/apksigner"
+          BADGING=$("$AAPT" dump badging "$APK")
+          grep -F "package: name='com.arthexis.gwayremote' versionCode='$VERSION_CODE' versionName='0.2.$VERSION_CODE'" <<<"$BADGING"
+          if grep -q '^application-debuggable' <<<"$BADGING"; then exit 1; fi
+          XML=$("$AAPT" dump xmltree "$APK" AndroidManifest.xml)
+          if grep -E 'android:(debuggable|testOnly).*0xffffffff' <<<"$XML"; then exit 1; fi
+          if "$SDK/build-tools/35.0.0/apksigner" verify "$APK" >/dev/null 2>&1; then exit 1; fi
+          export DEST="$RUNNER_TEMP/unsigned-release-candidate"
+          mkdir -m 700 "$DEST"
+          cp "$APK" "$DEST/gway-remote-unsigned.apk"
+          python3 scripts/rc_manifest.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-release-candidate-${{ github.run_id }}
+          path: ${{ runner.temp }}/unsigned-release-candidate/
+          if-no-files-found: error
+          retention-days: 30
