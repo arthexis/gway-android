@@ -15,6 +15,18 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
+FCM_KEYS = tuple("GWAY_ANDROID_FCM_" + key for key in ("APP_ID", "SENDER_ID", "API_KEY", "PROJECT_ID"))
+
+
+def validate_fcm_config(env):
+    """Preserve legacy all-or-none public client configuration; no credentials."""
+    values = [env.get(key, "") for key in FCM_KEYS]
+    require(all(type(v) is str and re.fullmatch(r"[A-Za-z0-9:_-]{0,180}", v)
+                for v in values), "invalid_fcm_app_configuration")
+    require(all(values) or not any(values), "partial_fcm_app_configuration")
+    return "configured" if all(values) else "absent"
+
+
 def identity(source_sha, source_tree, version):
     require(all(type(v) is str and SHA.fullmatch(v) for v in (source_sha, source_tree)),
             "invalid_source")

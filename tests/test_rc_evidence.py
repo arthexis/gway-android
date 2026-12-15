@@ -7,11 +7,21 @@ import unittest
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from rc_manifest import REPOSITORY, REPOSITORY_ID, candidate_id, identity, manifest, unsigned_digest
+from rc_manifest import REPOSITORY, REPOSITORY_ID, candidate_id, identity, manifest, unsigned_digest, FCM_KEYS, validate_fcm_config
 from rc_contracts import CASES, GROUPS, from_junit
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_fcm_configuration_preserves_optional_legacy_mode(self):
+        self.assertEqual(validate_fcm_config({}), "absent")
+        self.assertEqual(validate_fcm_config(dict.fromkeys(FCM_KEYS, "")), "absent")
+        self.assertEqual(validate_fcm_config(dict.fromkeys(FCM_KEYS, "fixture_123")), "configured")
+        for key in FCM_KEYS:
+            with self.assertRaisesRegex(ValueError, "partial_fcm_app_configuration"):
+                validate_fcm_config({key: "fixture"})
+        with self.assertRaisesRegex(ValueError, "invalid_fcm_app_configuration"):
+            validate_fcm_config(dict.fromkeys(FCM_KEYS, "bad value"))
+
     def test_repository_bound_identity(self):
         sha, tree = "a"*40, "b"*40
         cid = candidate_id(sha, tree, 820)
