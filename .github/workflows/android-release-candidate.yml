@@ -69,7 +69,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           export SOURCE_TREE="$(git rev-parse HEAD^{tree})"
           test "$SOURCE_TREE" = "$EXPECTED_TREE"
-          test -n "$GWAY_ANDROID_FCM_APP_ID" && test -n "$GWAY_ANDROID_FCM_SENDER_ID" && test -n "$GWAY_ANDROID_FCM_API_KEY" && test -n "$GWAY_ANDROID_FCM_PROJECT_ID"
+          # Production APK 816 has no FCM client resources; preserve optional legacy configuration.
+          python3 -c 'import os, sys; sys.path.insert(0,"scripts"); from rc_manifest import validate_fcm_config; print("FCM client configuration:", validate_fcm_config(os.environ))'
           export GWAY_ANDROID_VERSION_CODE="$VERSION_CODE" GWAY_ANDROID_VERSION_NAME="0.2.$VERSION_CODE"
           unset GWAY_APK_KEYSTORE GWAY_APK_KEY_ALIAS GWAY_APK_KEY_PASSWORD GWAY_APK_STORE_PASSWORD
           python3 -c 'import sys, os; sys.path.insert(0,"scripts"); from rc_manifest import candidate_id, require; require(candidate_id(os.environ["EXPECTED_SHA"], os.environ["SOURCE_TREE"], int(os.environ["VERSION_CODE"])) == os.environ["CANDIDATE_ID"], "candidate_identity_mismatch")'
