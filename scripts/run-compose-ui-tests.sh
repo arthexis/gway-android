@@ -2,8 +2,8 @@
 # Runs inside android-emulator-runner, while adb still has a live emulator.
 set -euo pipefail
 profile="${1:-phone}"
-repo_root="$(pwd)"
-diagnostics="$repo_root/android/build/compose-ui-diagnostics"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+diagnostics="$repo_root/build/compose-ui-diagnostics"
 mkdir -p "$diagnostics"
 
 case "$profile" in
@@ -38,5 +38,5 @@ collect_evidence() {
   exit "$status"
 }
 trap collect_evidence EXIT
-cd android
+cd "$repo_root"
 gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
