@@ -32,3 +32,14 @@ the signing key. Compare the public Firebase app identifiers with the existing
 configuration (never move sender credentials), verify equivalent native
 protection and source tree, and retain the old channel and compatibility
 bridge. Do not dispatch candidate creation or signing from this draft alone.
+
+## Transitional stable channel
+
+The bridge adds exactly two trusted release origins, retaining the existing
+legacy channel until coordinated cutover. The same three application files
+are mirrored in GWay Remote #1069, so the complete app tree remains equal.
+The extracted channel must publish repository-bound provenance, exact tag,
+version and SHA-256 metadata. Missing extracted releases (404) retain the
+legacy channel; equal versions with different bytes fail closed. The APK
+package, signer and actual increasing version are checked before installation.
+No canary behavior, publication policy or credentials are changed.
