@@ -15,7 +15,7 @@ From **Actions → Android Compose UI Tests → Run workflow**, select the branc
 
 The Android 35 x86_64 emulator uses KVM on the GitHub-hosted Ubuntu runner. Each run tests **one profile**; no automatic matrix and no emulator run on routine PRs.
 
-The runner invokes `android/scripts/run-compose-ui-tests.sh`, preserving Android instrumented XML/results and emulator logcat, device geometry, and font scale. A failure also records a screenshot of the emulator's current screen. All evidence is uploaded under the `compose-ui-<profile>-<run id>` artifact, including on failures. The captured screenshot is diagnostic, not a pixel-perfect golden baseline.
+The runner invokes `scripts/run-compose-ui-tests.sh`, preserving Android instrumented XML/results and emulator logcat, device geometry, and font scale. A failure also records a screenshot of the emulator's current screen. All evidence is uploaded under the `compose-ui-<profile>-<run id>` artifact, including on failures. The captured screenshot is diagnostic, not a pixel-perfect golden baseline.
 
 Initial acceptance: manually run the workflow on the PR branch (once GitHub exposes the workflow on the default branch), starting with `phone`, then `narrow`, `tablet`, and `large-text`. Repeat the baseline to check reproducibility before enabling any automatic trigger. **No emulator acceptance should be claimed until real Actions runs finish successfully.**
 
@@ -24,10 +24,10 @@ Initial acceptance: manually run the workflow on the PR branch (once GitHub expo
 Start an API 35 emulator, then from repository root:
 
 ```sh
-bash android/scripts/run-compose-ui-tests.sh phone
+bash scripts/run-compose-ui-tests.sh phone
 ```
 
-The script writes diagnostics to `android/build/compose-ui-diagnostics`, and automatically restores screen and font overrides afterward.
+The script writes diagnostics to `build/compose-ui-diagnostics`, and automatically restores screen and font overrides afterward.
 
 ## Automation policy
 

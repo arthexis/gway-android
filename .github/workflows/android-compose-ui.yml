@@ -1,0 +1,49 @@
+name: Android Compose UI Tests
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Android UI configuration
+        type: choice
+        options: [phone, narrow, tablet, large-text]
+        default: phone
+        required: true
+permissions:
+  contents: read
+jobs:
+  compose-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Enable KVM
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          test -w /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: bash scripts/run-compose-ui-tests.sh "${{ inputs.profile || 'phone' }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compose-ui-${{ inputs.profile || 'phone' }}-${{ github.run_id }}
+          path: |
+            app/build/outputs/androidTest-results/
+            app/build/reports/androidTests/
+            build/compose-ui-diagnostics/
+          if-no-files-found: warn
