@@ -43,3 +43,20 @@ version and SHA-256 metadata. Missing extracted releases (404) retain the
 legacy channel; equal versions with different bytes fail closed. The APK
 package, signer and actual increasing version are checked before installation.
 No canary behavior, publication policy or credentials are changed.
+
+
+## Production configuration and CI cache
+
+Published legacy version 816 and the cached signed/installed 818 artifact
+both lack the four FCM app configuration resources. The independent build
+preserves the original all-or-none public client configuration contract:
+absent is valid, partial or malformed is rejected. No laboratory
+configuration or sender credential may be substituted.
+
+The independent CI initially used a read-only Gradle cache for every run,
+including protected main. This prevents trusted main from refreshing cached
+dependencies and makes subsequent PRs vulnerable to Maven Central rate
+limits. Allow cache writes only on protected-main pushes; PR and unsigned
+candidate builds remain read-only. Preserve every test, exact source check
+and the coordinator's first-attempt premerge CI admission. No retry or
+suppression is introduced inside the workflow.

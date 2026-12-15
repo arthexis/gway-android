@@ -21,7 +21,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-          cache-read-only: true
+          # Only successful protected-main pushes may populate the shared Gradle cache.
+          # PRs and unsigned candidate builds remain read-only.
+          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
+          cache-cleanup: on-success
       - name: Test release evidence contracts
         run: python3 -m unittest discover -s tests -v
       - name: Check Android SDK
