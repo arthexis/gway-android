@@ -8,6 +8,12 @@ mkdir -p "$diagnostics"
 
 case "$profile" in
   phone) ;;
+  signer-api28)
+    test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 28
+    cd "$repo_root"
+    exec gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace \
+      -Pandroid.testInstrumentationRunnerArguments.class=com.arthexis.gwayremote.ArchiveSignerTest
+    ;;
   narrow)
     adb shell wm size 720x1560
     adb shell wm density 320

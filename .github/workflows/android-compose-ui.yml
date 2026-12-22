@@ -5,7 +5,7 @@ on:
       profile:
         description: Android UI configuration
         type: choice
-        options: [phone, narrow, tablet, large-text]
+        options: [phone, narrow, tablet, large-text, signer-api28]
         default: phone
         required: true
 permissions:
@@ -32,7 +32,7 @@ jobs:
           test -w /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ inputs.profile == 'signer-api28' && 28 || 35 }}
           arch: x86_64
           target: google_apis
           profile: pixel_6
