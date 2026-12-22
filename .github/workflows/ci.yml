@@ -38,3 +38,24 @@ jobs:
         run: |
           gradle :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:assembleRelease --no-daemon
           test -s app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Build isolated NFC test APK
+        if: github.event_name == 'pull_request'
+        run: |
+          gradle :app:assembleNfcDiagnostic --no-daemon
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools/35.0.0"
+          cp app/build/outputs/apk/nfcDiagnostic/app-nfcDiagnostic.apk gway-nfc.apk
+          "$sdk/apksigner" verify gway-nfc.apk
+          "$sdk/aapt" dump badging gway-nfc.apk > badging.txt
+          grep -F "package: name='com.arthexis.gwayremote.nfcdiagnostic'" badging.txt
+          grep -F "launchable-activity: name='com.arthexis.gwayremote.features.nfc.NfcDiagnosticActivity'" badging.txt
+          if grep -F 'android.permission.INTERNET' badging.txt; then exit 1; fi
+          sha256sum gway-nfc.apk > gway-nfc.apk.sha256
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: gway-nfc-diagnostic
+          path: |
+            gway-nfc.apk
+            gway-nfc.apk.sha256
+          if-no-files-found: error
+          retention-days: 14

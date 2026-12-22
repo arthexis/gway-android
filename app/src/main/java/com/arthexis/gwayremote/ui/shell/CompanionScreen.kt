@@ -38,6 +38,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.platform.LocalContext
+import com.arthexis.gwayremote.features.nfc.NfcDiagnosticActivity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -196,6 +197,9 @@ internal fun CompanionScreen(
                             onOpenBenchmark = { navigate("benchmark") },
                             savedConnection = feedConnection
                         )
+                        OutlinedButton(onClick = {
+                            context.startActivity(android.content.Intent(context, NfcDiagnosticActivity::class.java))
+                        }) { Text("Diagnóstico NFC") }
                         if (watchtower != null) WatchtowerConnectionSettings(watchtower)
                     }
                     "app-update" -> ModulePage {

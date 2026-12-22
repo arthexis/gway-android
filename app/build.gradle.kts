@@ -48,6 +48,12 @@ android {
         }
     }
     buildTypes {
+        create("nfcDiagnostic") {
+            applicationIdSuffix = ".nfcdiagnostic"
+            versionNameSuffix = "-nfc"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("debug")
+        }
         getByName("release") {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("distribution")
