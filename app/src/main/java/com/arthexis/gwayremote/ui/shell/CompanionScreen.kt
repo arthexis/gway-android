@@ -38,7 +38,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.platform.LocalContext
-import com.arthexis.gwayremote.features.nfc.NfcDiagnosticActivity
+import com.arthexis.gwayremote.features.nfc.CsmsTabs
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -197,9 +197,6 @@ internal fun CompanionScreen(
                             onOpenBenchmark = { navigate("benchmark") },
                             savedConnection = feedConnection
                         )
-                        OutlinedButton(onClick = {
-                            context.startActivity(android.content.Intent(context, NfcDiagnosticActivity::class.java))
-                        }) { Text("Diagnóstico NFC") }
                         if (watchtower != null) WatchtowerConnectionSettings(watchtower)
                     }
                     "app-update" -> ModulePage {
@@ -226,9 +223,11 @@ internal fun CompanionScreen(
                     "system" -> if (watchtower == null) {
                         OperationModulePage(selectedModuleId, feedConnection.first, feedConnection.second)
                     } else WatchtowerNodes(watchtower, feedConnection.first, feedConnection.second)
-                    "csms" -> if (watchtower == null) {
-                        OperationModulePage("csms", feedConnection.first, feedConnection.second)
-                    } else WatchtowerCsms(watchtower, feedConnection.first, feedConnection.second)
+                    "csms" -> CsmsTabs {
+                        if (watchtower == null) {
+                            OperationModulePage("csms", feedConnection.first, feedConnection.second)
+                        } else WatchtowerCsms(watchtower, feedConnection.first, feedConnection.second)
+                    }
                     "agent-ops" -> OperationModulePage(selectedModuleId, settings.endpoint, settings.token, watchtower)
                     else -> ModulePage {
                         Text("Módulo no disponible", color = MaterialTheme.colorScheme.error)
