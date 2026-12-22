@@ -25,13 +25,21 @@ The hosted Compose phone workflow emits a bounded v2 named-test receipt,
 preserving the original fixed case set; it is synthetic module evidence, not
 physical acceptance, publication authority or a live credential check.
 
-Before enabling builds, extend the existing central ledger/coordinator to
-bind repository origin and enforce one global version floor, reconcile
-unresolved legacy candidates, and route exact artifacts without relocating
-the signing key. Compare the public Firebase app identifiers with the existing
-configuration (never move sender credentials), verify equivalent native
-protection and source tree, and retain the old channel and compatibility
-bridge. Do not dispatch candidate creation or signing from this draft alone.
+## First stable release on the extracted channel
+
+The public Remote bridge is android-v0.2.820. Keep its asset and tag available.
+The next planned release, 0.2.821, changes the distribution origin only.
+Remote verifies the bridge receipt and reserves a strictly higher version in
+the shared ledger. Use a fresh reviewed source commit, match its app tree to
+the trusted signing revision and retain the production certificate. Never
+reuse the bridge build, dispatch a second run on uncertain evidence, or
+create a release manually. Restore temporary build and signer controls.
+
+After separate owner approval and publication, verify the updater on 820
+discovers the exact new tag and digest here. Record the in-place upgrade,
+authentication, preferences, Firebase behavior and canary isolation per
+[the bridge checklist](https://github.com/arthexis/gway-remote/blob/main/docs/android-bridge-acceptance.md).
+Keep generic device execution and all signing authority in Remote.
 
 ## Transitional stable channel
 
