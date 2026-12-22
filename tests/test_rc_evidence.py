@@ -40,6 +40,15 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 identity(sha, tree, bad)
 
+    def test_first_extracted_successor_matches_remote_allocator(self):
+        # Fixed vector from Remote RepositoryCandidate, independent of identity().
+        expected = "779dd6ae8d7051805bd68be45ffe633c2370469d155486f2339f2a441a9cee69"
+        result = manifest("a"*40, "b"*40, 821, expected, "a"*40, 123, "c"*64)
+        self.assertEqual(result["version_name"], "0.2.821")
+        self.assertEqual(result["package"], "com.arthexis.gwayremote")
+        self.assertEqual(result["repository"], "arthexis/gway-android")
+        self.assertEqual(result["repository_id"], 1498223820)
+
     def test_exact_named_cases_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
