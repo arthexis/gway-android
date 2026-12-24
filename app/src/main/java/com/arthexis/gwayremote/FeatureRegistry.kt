@@ -47,6 +47,7 @@ object FeatureRegistry {
             FeatureKind.LOCAL_PANEL, group = FeatureGroup.HOME),
         FeatureSpec("deployments", "Despliegues", "rocket",
             setOf("deploy", "repositories", "follow", "release"), FeatureKind.LOCAL_PANEL, group = FeatureGroup.HOME),
+        FeatureSpec("cards", "Tarjetas", "file-text", setOf("nfc", "rfid", "uid", "gwy1"), FeatureKind.LOCAL_PANEL),
         FeatureSpec("liturgia", "Liturgia", "file-text", setOf("biblia", "lecturas", "misal"), FeatureKind.LOCAL_PANEL),
         FeatureSpec("app-update", "Actualizaciones de la app", "update",
             setOf("apk", "release", "install", "upgrade"), FeatureKind.LOCAL_PANEL, group = FeatureGroup.SETTINGS)

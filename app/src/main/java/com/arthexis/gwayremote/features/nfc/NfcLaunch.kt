@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 
 // Identity distinguishes consecutive taps of the same card. Never save or log this event.
-internal class NfcLaunch(val reading: NfcReading)
+internal class NfcLaunch(val reading: NfcReading, val cached: DeepReading? = null)
 
 private val Context.nfcAlias get() = ComponentName(packageName, "$packageName.NfcLaunch")
 
@@ -36,7 +36,7 @@ internal fun Context.takeNfcLaunch(intent: Intent): NfcLaunch? {
         val tag = IntentCompat.getParcelableExtra(intent, NfcAdapter.EXTRA_TAG, Tag::class.java)
             ?: return null
         if (NfcA::class.java.name !in tag.techList) return null
-        tag.id?.takeIf { it.size in 1..10 }?.let { NfcLaunch(readNfcA(it)) }
+        tag.id?.takeIf { it.size in 1..10 }?.let { NfcLaunch(readNfcA(it), cachedInspection(tag)) }
     } catch (_: RuntimeException) {
         null
     } finally {
@@ -69,7 +69,7 @@ internal fun NfcLaunchSetting() {
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Abrir GWay Remote al detectar tarjetas NFC")
+            Text("Abrir Tarjetas al detectar NFC")
             Text("Se aplica a tarjetas NFC-A. El lector manual sigue disponible.",
                 style = MaterialTheme.typography.bodySmall)
         }

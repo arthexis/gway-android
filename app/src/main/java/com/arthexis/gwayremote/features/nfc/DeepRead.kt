@@ -40,6 +40,13 @@ internal fun inspectTag(tag: Tag): DeepReading {
     }
 }
 
+// Auto-launch uses only discovery data. Never connect to a Tag supplied by an intent.
+internal fun cachedInspection(tag: Tag): DeepReading? = try {
+    Ndef.get(tag)?.let { inspectNdef("NFC-A · NDEF", it) }
+} catch (_: RuntimeException) {
+    null
+}
+
 private fun inspectNdef(technologies: String, ndef: Ndef): DeepReading {
     val access = if (ndef.isWritable) "admite escritura" else "solo lectura"
     val header = "$technologies\nCapacidad NDEF: ${ndef.maxSize} bytes · $access"
