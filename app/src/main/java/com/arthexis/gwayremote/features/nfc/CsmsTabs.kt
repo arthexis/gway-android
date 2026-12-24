@@ -9,6 +9,9 @@ import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,17 +59,21 @@ private fun NfcPanel(launch: NfcLaunch?, onConsumed: (NfcLaunch) -> Unit) {
     var status by remember { mutableStateOf("Lector NFC no disponible.") }
     var disabled by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf<NfcReading?>(null) }
+    var deep by remember { mutableStateOf(false) }
+    var detail by remember { mutableStateOf<DeepReading?>(null) }
     var count by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(launch) {
         if (launch != null) {
+            detail = null
             reading = launch.reading
             count++
             onConsumed(launch)
         }
     }
 
-    DisposableEffect(activity) {
+    val deepMode = deep
+    DisposableEffect(activity, deepMode) {
         if (activity == null) return@DisposableEffect onDispose {}
         val window = activity.window
         val secure = WindowManager.LayoutParams.FLAG_SECURE
@@ -77,6 +84,7 @@ private fun NfcPanel(launch: NfcLaunch?, onConsumed: (NfcLaunch) -> Unit) {
 
         fun stop() {
             session++
+            detail = null
             reading = null
             count = 0
             runCatching { reader?.disableReaderMode(activity) }
@@ -97,15 +105,19 @@ private fun NfcPanel(launch: NfcLaunch?, onConsumed: (NfcLaunch) -> Unit) {
                     status = "Activa NFC en los ajustes del teléfono y vuelve aquí."
                     return
                 }
+                val flags = if (deepMode) NfcAdapter.FLAG_READER_NFC_A
+                    else NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK
                 adapter.enableReaderMode(activity, { tag ->
                     val scan = readNfcA(tag.id ?: byteArrayOf())
+                    val result = if (deepMode) inspectTag(tag) else null
                     activity.runOnUiThread {
                         if (active == session) {
+                            detail = result
                             reading = scan
                             count++
                         }
                     }
-                }, NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, null)
+                }, flags, null)
                 reader = adapter
                 status = "Lector activo · Acerca una tarjeta a la parte posterior del teléfono."
             } catch (_: RuntimeException) {
@@ -129,6 +141,11 @@ private fun NfcPanel(launch: NfcLaunch?, onConsumed: (NfcLaunch) -> Unit) {
     }
 
     ModulePage {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Lectura profunda", Modifier.weight(1f))
+            Switch(checked = deep, onCheckedChange = { deep = it })
+        }
+        if (deep) Text("Vuelve a acercar la tarjeta NFC-A. El contenido se muestra sin ejecutar comandos ni abrir enlaces.")
         Text(status)
         if (disabled && activity != null) {
             val settings = Intent(Settings.ACTION_NFC_SETTINGS)
@@ -148,7 +165,31 @@ private fun NfcPanel(launch: NfcLaunch?, onConsumed: (NfcLaunch) -> Unit) {
                 }
             }
             Text("Retira la tarjeta antes de acercar la siguiente.")
-            OutlinedButton(onClick = { reading = null }) { Text("Limpiar lectura") }
+            OutlinedButton(onClick = { reading = null; detail = null }) { Text("Limpiar lectura") }
+            detail?.let { report ->
+                Text(report.summary)
+                report.previews.forEach { preview ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(preview.title, style = MaterialTheme.typography.titleSmall)
+                            preview.content?.let { value ->
+                                SelectionContainer {
+                                    Text(value, fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            if (preview.hex.isNotEmpty()) {
+                                Text("Hex · ASCII", style = MaterialTheme.typography.labelMedium)
+                                SelectionContainer {
+                                    Text(preview.hex, Modifier.horizontalScroll(rememberScrollState()),
+                                        fontFamily = FontFamily.Monospace, softWrap = false,
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         Text("Solo lectura. El UID se borra al salir de esta pantalla. No se consulta ni modifica la autorización de carga.")
     }
