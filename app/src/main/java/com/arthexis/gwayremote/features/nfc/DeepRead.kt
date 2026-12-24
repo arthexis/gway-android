@@ -2,6 +2,7 @@ package com.arthexis.gwayremote.features.nfc
 
 import android.nfc.NdefRecord
 import android.nfc.Tag
+import android.nfc.tech.MifareClassic
 import android.nfc.tech.MifareUltralight
 import android.nfc.tech.Ndef
 import java.io.IOException
@@ -11,11 +12,16 @@ internal fun inspectTag(tag: Tag): DeepReading {
     val technologies = tag.techList.joinToString(" · ") { it.substringAfterLast('.') }
     val unavailable = DeepReading("$technologies\nLectura incompleta. Retira la tarjeta y vuelve a acercarla.")
     return try {
+        val classic = MifareClassic.get(tag)
         val ndef = Ndef.get(tag)
+        if (classic?.size == MifareClassic.SIZE_1K && ndef == null) {
+            val result = inspectClassic(classic)
+            return result.copy(summary = "$technologies · 1 KiB\n${result.summary}")
+        }
         if (ndef != null) inspectNdef(technologies, ndef)
         else {
             val ultra = MifareUltralight.get(tag)
-                ?: return DeepReading("$technologies\nNDEF no disponible. Solo se muestra el identificador.")
+                ?: return DeepReading("$technologies\nSin NDEF ni acceso compatible a bloques. Solo UID.")
             // Pages 4–15 are the common user area. Do not probe keys or configuration pages.
             val bytes = ultra.use {
                 it.connect()
@@ -25,6 +31,8 @@ internal fun inspectTag(tag: Tag): DeepReading {
                 PayloadPreview("Páginas 4–15", null, hexPreview(bytes))
             ))
         }
+    } catch (_: ClassicAccessDenied) {
+        DeepReading("$technologies\nAcceso denegado con la clave A de fábrica.")
     } catch (_: IOException) {
         unavailable
     } catch (_: RuntimeException) {
@@ -70,3 +78,23 @@ private fun inspectNdef(technologies: String, ndef: Ndef): DeepReading {
     }
     return DeepReading("$header\nRegistros: ${previews.size} de ${records.size}", previews)
 }
+
+// Match the default Key A configuration of gway-rfid. Stop at the first denied sector.
+private fun inspectClassic(card: MifareClassic): DeepReading {
+    return card.use {
+        card.connect()
+        var currentSector = -1
+        inspectGwy { block ->
+            val sector = card.blockToSector(block)
+            if (sector != currentSector) {
+                if (!card.authenticateSectorWithKeyA(sector, MifareClassic.KEY_DEFAULT)) {
+                    throw ClassicAccessDenied()
+                }
+                currentSector = sector
+            }
+            card.readBlock(block)
+        }
+    }
+}
+
+private class ClassicAccessDenied : IOException()
