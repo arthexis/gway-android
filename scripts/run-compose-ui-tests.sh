@@ -11,8 +11,22 @@ case "$profile" in
   signer-api28)
     test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 28
     cd "$repo_root"
-    exec gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace \
+    gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace \
       -Pandroid.testInstrumentationRunnerArguments.class=com.arthexis.gwayremote.ArchiveSignerTest
+    python3 - <<'PY'
+from pathlib import Path
+from xml.etree import ElementTree
+
+results = [
+    case for report in Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml")
+    for case in ElementTree.parse(report).iter("testcase")
+    if case.get("classname") == "com.arthexis.gwayremote.ArchiveSignerTest"
+    and case.get("name") == "archiveExposesSameCurrentSignersAsInstalledPackage"
+]
+if len(results) != 1 or any(child.tag in {"skipped", "failure", "error"} for child in results[0]):
+    raise SystemExit("Expected one passing archive signer test on API 28")
+PY
+    exit 0
     ;;
   narrow)
     adb shell wm size 720x1560
