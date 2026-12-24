@@ -9,6 +9,7 @@ import com.arthexis.gwayremote.ui.components.ModulePage
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import com.arthexis.gwayremote.features.nfc.CsmsTabs
+import com.arthexis.gwayremote.features.nfc.CardsPanel
 import com.arthexis.gwayremote.features.nfc.NfcLaunch
 import com.arthexis.gwayremote.features.nfc.readNfcA
 import androidx.compose.runtime.getValue
@@ -28,19 +29,18 @@ class ModuleNavigationComposeTest {
         var pending by mutableStateOf<NfcLaunch?>(NfcLaunch(card))
         rule.setContent {
             MaterialTheme {
-                CsmsTabs(pending, { pending = null }) { Text("CSMS content") }
+                CardsPanel(pending) { pending = null }
             }
         }
         rule.onNodeWithText("00010203").assertExists()
         rule.runOnIdle { assertEquals(null, pending) }
-        rule.onNodeWithText("Cargadores").performClick()
+        rule.onNodeWithText("Lectura profunda").assertExists()
+        rule.onNodeWithText("Validación OCPP").assertDoesNotExist()
+        rule.onNodeWithText("Limpiar lectura").performClick()
         rule.onNodeWithText("00010203").assertDoesNotExist()
         rule.runOnIdle { pending = NfcLaunch(card) }
         rule.onNodeWithText("00010203").assertExists()
         rule.runOnIdle { assertEquals(null, pending) }
-        rule.onNodeWithText("Cargadores").performClick()
-        rule.onNodeWithText("Lector NFC").performClick()
-        rule.onNodeWithText("00010203").assertDoesNotExist()
     }
 
     @Test fun nfcTabReplacesChargerContentOnlyWhileSelected() {
@@ -48,7 +48,8 @@ class ModuleNavigationComposeTest {
         rule.onNodeWithText("CSMS content").assertExists()
         rule.onNodeWithText("Lector NFC").performClick()
         rule.onNodeWithText("CSMS content").assertDoesNotExist()
-        rule.onNodeWithText("Solo lectura.", substring = true).assertExists()
+        rule.onNodeWithText("Validación OCPP").assertExists()
+        rule.onNodeWithText("Lectura profunda").assertDoesNotExist()
         rule.onNodeWithText("Cargadores").performClick()
         rule.onNodeWithText("CSMS content").assertExists()
         rule.onNodeWithText("Solo lectura.", substring = true).assertDoesNotExist()

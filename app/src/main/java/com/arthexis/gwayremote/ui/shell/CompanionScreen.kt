@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.platform.LocalContext
 import com.arthexis.gwayremote.features.nfc.CsmsTabs
+import com.arthexis.gwayremote.features.nfc.CardsPanel
 import com.arthexis.gwayremote.features.nfc.NfcLaunch
 import com.arthexis.gwayremote.features.nfc.NfcLaunchSetting
 import androidx.compose.ui.semantics.contentDescription
@@ -70,7 +71,7 @@ internal fun CompanionScreen(
     var feedConnection by remember { mutableStateOf(store.endpoint.ifBlank { "https://remote.arthexis.com" } to store.token) }
     LaunchedEffect(store) { store.removeLegacyFeedToken() }
     val requestToken = mobileRequestToken(feedConnection.first, feedConnection.second)
-    var selectedModuleId by rememberSaveable { mutableStateOf(if (nfcLaunch != null) "csms" else ModuleRegistry.HOME) }
+    var selectedModuleId by rememberSaveable { mutableStateOf(if (nfcLaunch != null) "cards" else ModuleRegistry.HOME) }
     var feedback by remember { mutableStateOf("") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
@@ -101,11 +102,11 @@ internal fun CompanionScreen(
     }
 
     LaunchedEffect(nfcLaunch) {
-        if (nfcLaunch != null) navigate("csms")
+        if (nfcLaunch != null) navigate("cards")
     }
 
     LaunchedEffect(requestNavigation) {
-        if (requestNavigation > 0) navigate(ModuleRegistry.HOME)
+        if (requestNavigation > 0 && nfcLaunch == null) navigate(ModuleRegistry.HOME)
     }
 
     BackHandler(enabled = drawerState.isOpen || selectedModuleId != ModuleRegistry.HOME) {
@@ -232,7 +233,8 @@ internal fun CompanionScreen(
                     "system" -> if (watchtower == null) {
                         OperationModulePage(selectedModuleId, feedConnection.first, feedConnection.second)
                     } else WatchtowerNodes(watchtower, feedConnection.first, feedConnection.second)
-                    "csms" -> CsmsTabs(nfcLaunch, onNfcConsumed) {
+                    "cards" -> CardsPanel(nfcLaunch, onNfcConsumed)
+                    "csms" -> CsmsTabs {
                         if (watchtower == null) {
                             OperationModulePage("csms", feedConnection.first, feedConnection.second)
                         } else WatchtowerCsms(watchtower, feedConnection.first, feedConnection.second)

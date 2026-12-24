@@ -37,7 +37,7 @@ class FeatureRegistryTest {
             FeatureRegistry.home.map { it.id }.toSet()
         )
         assertEquals(
-            setOf("csms", "benchmark", "app-update", "liturgia"),
+            setOf("csms", "benchmark", "app-update", "liturgia", "cards"),
             FeatureRegistry.secondary.map { it.id }.toSet()
         )
         assertEquals(FeatureGroup.SETTINGS, FeatureRegistry.get("app-update")?.group)
