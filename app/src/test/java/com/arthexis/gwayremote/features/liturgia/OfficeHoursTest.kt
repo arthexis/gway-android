@@ -1,0 +1,37 @@
+package com.arthexis.gwayremote.features.liturgia
+
+import java.time.LocalDate
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class OfficeHoursTest {
+    private val day = LocalDate.parse("2026-12-24")
+    private fun sample() = JSONObject("""
+        {"schema_version":1,"status":"synthetic","source":"synthetic","timezone":"America/Monterrey",
+         "date":"2026-12-24","requested_hour":"vespers","missing":[],
+         "hours":[{"date":"2026-12-24","hour":"vespers","variant":"I",
+         "blocks":[{"kind":"example","text":"Ejemplo"}]}]}
+    """.trimIndent())
+
+    @Test fun explicitDemoOnly() {
+        assertEquals("I", decodeOffice(sample(), day, "vespers", true).hours.single().variant)
+        assertThrows(IllegalArgumentException::class.java) { decodeOffice(sample(), day, "vespers", false) }
+        assertThrows(IllegalArgumentException::class.java) { decodeOffice(sample(), day.plusDays(1), "vespers", true) }
+        assertThrows(IllegalArgumentException::class.java) { decodeOffice(sample(), day, "lauds", true) }
+        assertThrows(IllegalArgumentException::class.java) {
+            decodeOffice(sample().put("source", "live"), day, "vespers", true)
+        }
+    }
+
+    @Test fun disabled() {
+        val data = sample().put("status", "provider_disabled").put("source", JSONObject.NULL)
+            .put("dates", JSONArray()).put("hour_ids", JSONArray(officeIds))
+        assertTrue(decodeCoverage(data, false).dates.isEmpty())
+        data.put("missing", JSONArray(officeIds))
+        assertThrows(IllegalArgumentException::class.java) { decodeOffice(data, day, "vespers", false) }
+        data.put("hours", JSONArray())
+        assertTrue(decodeOffice(data, day, "vespers", false).hours.isEmpty())
+    }
+}
