@@ -6,13 +6,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
 class BarajaScreenTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    // The platform dialog owns the input window until dismissal has completed.
+    private fun awaitPanel() {
+        rule.waitUntil(5_000) {
+            rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() &&
+                rule.activity.hasWindowFocus()
+        }
+    }
 
     @Test fun twoTapsReviewResetAndUndo() {
         val state = mutableStateOf(Library())
@@ -33,9 +41,11 @@ class BarajaScreenTest {
         rule.onNodeWithText("Reveladas 1 · Revisadas 1").assertExists()
         rule.onNodeWithText("Revolver").performScrollTo().performClick()
         rule.onNodeWithText("Cancelar").performClick()
+        awaitPanel()
         rule.onNodeWithText("51 ocultas de 52").assertExists()
         rule.onNodeWithText("Revolver").performScrollTo().performClick()
         rule.onNodeWithText("Confirmar").performClick()
+        awaitPanel()
         rule.onNodeWithText("52 ocultas de 52").assertExists()
         rule.onNodeWithText("Deshacer").performScrollTo().performClick()
         rule.runOnIdle { assertEquals(listOf(18), state.value.current.shown) }
@@ -59,7 +69,9 @@ class BarajaScreenTest {
         tap("Nota de Joker 4")
         rule.onNodeWithText("Garantía ".repeat(100)).assertExists()
         rule.onNodeWithText("Cancelar").performClick()
+        awaitPanel()
         tap("Joker 4")
+        rule.runOnIdle { assertEquals(listOf(52), state.value.current.shown) }
         rule.onNodeWithText("Revisar").performScrollTo().performClick()
         tap("Joker 4")
         rule.runOnIdle {
@@ -83,8 +95,10 @@ class BarajaScreenTest {
             rule.onNodeWithContentDescription("Joker 2").performScrollTo().performClick()
             rule.onNode(hasSetTextAction()).performTextInput("Garantia")
             rule.onNodeWithText("Guardar").performClick()
+            awaitPanel()
             rule.onNodeWithText("Revolver").performScrollTo().performClick()
             rule.onNodeWithText("Confirmar").performClick()
+            awaitPanel()
             rule.runOnIdle { generation.value++ }
             rule.onNodeWithText("54 ocultas de 54").assertExists()
             rule.onNodeWithContentDescription("Joker 2").performScrollTo().performClick()
