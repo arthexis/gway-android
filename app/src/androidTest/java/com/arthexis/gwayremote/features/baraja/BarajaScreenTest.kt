@@ -60,6 +60,9 @@ class BarajaScreenTest {
                 BarajaScreen(state.value, false, { state.value = it }, {})
             }
         }
+        rule.onNodeWithText("Mesa").assertIsDisplayed().performClick()
+        rule.onNodeWithContentDescription("Joker 1").assertDoesNotExist()
+        rule.onNodeWithText("Avon Ross").performClick()
         fun tap(name: String) = rule.onNodeWithContentDescription(name).performScrollTo().performClick()
         tap("Joker 4")
         tap("Joker 4")
@@ -85,7 +88,8 @@ class BarajaScreenTest {
             assertEquals(listOf(52), state.value.current.shown)
             assertEquals(listOf(55), state.value.current.reviewed)
         }
-        rule.onNodeWithText("Mesa").performScrollTo().performClick()
+        rule.onNodeWithText("Mesa").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.runOnIdle { assertEquals("Mesa", state.value.current.name) }
         rule.onNodeWithContentDescription("Joker 1").assertDoesNotExist()
     }
 
