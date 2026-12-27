@@ -3,6 +3,7 @@ package com.arthexis.gwayremote.features.baraja
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
@@ -61,7 +62,11 @@ class BarajaScreenTest {
         }
         fun tap(name: String) = rule.onNodeWithContentDescription(name).performScrollTo().performClick()
         tap("Joker 4")
+        tap("Joker 4")
+        rule.runOnIdle { assertTrue(state.value.current.shown.isEmpty()) }
+        tap("Joker 4")
         tap("Joker 1")
+        rule.runOnIdle { assertEquals(listOf(55, 52), state.value.current.shown) }
         for (action in listOf("Nota de", "Quitar")) {
             fun left(i: Int) = rule.onNodeWithContentDescription("$action Joker $i").getUnclippedBoundsInRoot().left
             assertEquals(left(1), left(4))
@@ -70,9 +75,11 @@ class BarajaScreenTest {
         rule.onNodeWithText("Garantía ".repeat(100)).assertExists()
         rule.onNodeWithText("Cancelar").performClick()
         awaitPanel()
-        tap("Joker 4")
-        rule.runOnIdle { assertEquals(listOf(52), state.value.current.shown) }
-        rule.onNodeWithText("Revisar").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Quitar Joker 4").performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        rule.runOnIdle { assertEquals("after removal", listOf(52), state.value.current.shown) }
+        rule.onNodeWithText("Revisar").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithText("Revisadas en orden").assertExists()
         tap("Joker 4")
         rule.runOnIdle {
             assertEquals(listOf(52), state.value.current.shown)
@@ -96,7 +103,8 @@ class BarajaScreenTest {
             rule.onNode(hasSetTextAction()).performTextInput("Garantia")
             rule.onNodeWithText("Guardar").performClick()
             awaitPanel()
-            rule.onNodeWithText("Revolver").performScrollTo().performClick()
+            rule.runOnIdle { assertEquals("Garantia", Library.decode(prefs.getString("library", null)).current.notes[53]) }
+            rule.onNodeWithText("Revolver").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             rule.onNodeWithText("Confirmar").performClick()
             awaitPanel()
             rule.runOnIdle { generation.value++ }
