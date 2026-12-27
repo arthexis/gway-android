@@ -18,12 +18,13 @@ internal data class Deck(
 ) {
     val size get() = 52 + jokers
     init {
-        require(name.isNotBlank() && id.isNotBlank() && jokers in 0..3)
+        require(name.isNotBlank() && id.isNotBlank() && jokers in 0..12)
         require((reviewed + shown + notes.keys).all { it in 0 until size })
         require(shown.distinct() == shown && reviewed.distinct() == reviewed)
     }
 
-    fun label(card: Int) = if (card >= 52) "Comodín ${card - 51}"
+    val minimumJokers get() = ((reviewed + shown + notes.keys).maxOrNull()?.minus(51) ?: 0).coerceAtLeast(0)
+    fun label(card: Int) = if (card >= 52) "Joker ${card - 51}"
         else "${ranks[card % 13]} ${suits[card / 13]}"
     fun mark(card: Int, reveal: Boolean): Deck = when {
         reveal -> copy(shown = (shown + card).distinct())

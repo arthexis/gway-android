@@ -64,7 +64,7 @@ internal fun BarajaScreen(library: Library, canUndo: Boolean, save: (Library) ->
         Surface(shape = MaterialTheme.shapes.large, color = colors.primaryContainer) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Text("${deck.size - deck.shown.size} ocultas de ${deck.size}", style = MaterialTheme.typography.headlineSmall)
-                Text("${deck.shown.size} reveladas · ${deck.reviewed.size} revisadas",
+                Text("Reveladas ${deck.shown.size} · Revisadas ${deck.reviewed.size}",
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
         }
@@ -78,6 +78,37 @@ internal fun BarajaScreen(library: Library, canUndo: Boolean, save: (Library) ->
             1 -> "Revisar no cambia la visibilidad."
             else -> "Toca una carta para editar su nota."
         }, style = MaterialTheme.typography.bodyMedium)
+        if (deck.jokers > 0) {
+            Text("Jokers · ${deck.jokers - deck.shown.count { it >= 52 }} ocultos de ${deck.jokers}",
+                style = MaterialTheme.typography.titleMedium)
+            (52 until deck.size).chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pair.forEach { id ->
+                        val shown = id in deck.shown
+                        val checked = id in deck.reviewed
+                        val noted = id in deck.notes
+                        Surface(Modifier.weight(1f).heightIn(min = 52.dp).semantics {
+                            contentDescription = deck.label(id)
+                            stateDescription = listOfNotNull(if (shown) "Revelado" else "Oculto",
+                                if (checked) "Revisado" else null, if (noted) "Con nota" else null).joinToString()
+                        }.clickable(onClickLabel = when {
+                            mode == 2 -> "Editar nota"
+                            reveal -> if (shown) "Ocultar" else "Revelar"
+                            else -> if (checked) "Quitar revisión" else "Revisar"
+                        }) {
+                            if (mode == 2) edit(id)
+                            else update(if (id in history) deck.remove(id, reveal) else deck.mark(id, reveal))
+                        }, shape = MaterialTheme.shapes.medium,
+                            color = if (shown) colors.primary else colors.surfaceVariant) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(deck.label(id) + (if (checked) " ✓" else "") + (if (noted) " •" else ""))
+                            }
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             suits.forEachIndexed { i, symbol ->
                 Surface(Modifier.weight(1f).heightIn(min = 52.dp).semantics {
@@ -90,14 +121,14 @@ internal fun BarajaScreen(library: Library, canUndo: Boolean, save: (Library) ->
             }
         }
         Text("${suitNames[suit]} · ${13 - deck.shown.count { it / 13 == suit }} ocultas")
-        val ids = (0..12).map { suit * 13 + it } + (52 until deck.size)
+        val ids = (0..12).map { suit * 13 + it }
         ids.chunked(5).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 row.forEach { id ->
                     val shown = id in deck.shown
                     val reviewed = id in deck.reviewed
                     val note = id in deck.notes
-                    val title = if (id >= 52) deck.label(id) else "${ranks[id % 13]} de ${suitNames[suit]}"
+                    val title = "${ranks[id % 13]} de ${suitNames[suit]}"
                     val marks = (if (reviewed) "✓" else "") + (if (note) " •" else "")
                     Surface(Modifier.weight(1f).heightIn(min = 54.dp).semantics {
                         contentDescription = title
@@ -107,7 +138,7 @@ internal fun BarajaScreen(library: Library, canUndo: Boolean, save: (Library) ->
                         shape = MaterialTheme.shapes.small,
                         color = if (shown) colors.primary else colors.surfaceVariant) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Text(if (id < 52) ranks[id % 13] else "★${id - 51}", style = MaterialTheme.typography.titleMedium)
+                            Text(ranks[id % 13], style = MaterialTheme.typography.titleMedium)
                             if (marks.isNotEmpty()) Text(marks, style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -119,15 +150,21 @@ internal fun BarajaScreen(library: Library, canUndo: Boolean, save: (Library) ->
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             TextButton(enabled = canUndo, onClick = undo) { Text("Deshacer") }
             TextButton(onClick = { dialog = "Revolver" }) { Text("Revolver") }
-            TextButton(onClick = { input = deck.name; dialog = "Renombrar" }) { Text("Renombrar") }
+            TextButton(onClick = { input = deck.name; jokers = deck.jokers; dialog = "Editar mazo" }) { Text("Editar mazo") }
         }
         if (mode != 2) {
             Text(if (reveal) "Reveladas en orden" else "Revisadas en orden", style = MaterialTheme.typography.titleMedium)
             history.forEachIndexed { i, id ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${i + 1}.  ${deck.label(id)}", Modifier.weight(1f))
-                    TextButton(onClick = { edit(id) }) { Text(if (id in deck.notes) "Nota •" else "Nota") }
-                    TextButton(onClick = { update(deck.remove(id, reveal)) }) { Text("Quitar") }
+                    Row(Modifier.width(168.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { edit(id) }, modifier = Modifier.weight(1f).semantics {
+                            contentDescription = "Nota de ${deck.label(id)}"
+                        }) { Text(if (id in deck.notes) "Nota •" else "Nota") }
+                        TextButton(onClick = { update(deck.remove(id, reveal)) }, modifier = Modifier.weight(1f).semantics {
+                            contentDescription = "Quitar ${deck.label(id)}"
+                        }) { Text("Quitar") }
+                    }
                 }
             }
         }
@@ -157,12 +194,15 @@ internal fun BarajaScreen(library: Library, canUndo: Boolean, save: (Library) ->
                     else -> {
                         OutlinedTextField(value = input, onValueChange = { input = it },
                             singleLine = !note, label = { Text(if (note) "Nota local" else "Nombre único") })
-                        if (dialog == "Nuevo mazo") {
-                            Text("Comodines · ${52 + jokers} cartas")
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                for (i in 0..3) FilterChip(selected = jokers == i,
-                                    onClick = { jokers = i }, label = { Text(i.toString()) })
+                        if (!note) {
+                            val minimum = if (dialog == "Nuevo mazo") 0 else deck.minimumJokers
+                            Text("Jokers · ${52 + jokers} cartas")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(enabled = jokers > minimum, onClick = { jokers-- }) { Text("Menos") }
+                                Text(jokers.toString())
+                                TextButton(enabled = jokers < 12, onClick = { jokers++ }) { Text("Más") }
                             }
+                            if (minimum > 0) Text("Se conservan los Jokers con notas o marcas.")
                         }
                     }
                 }
@@ -175,7 +215,7 @@ internal fun BarajaScreen(library: Library, canUndo: Boolean, save: (Library) ->
                     delete -> save(Library(library.decks.filterNot { it.id == deck.id }))
                     note -> update(deck.annotate(card, input))
                     dialog == "Nuevo mazo" -> save(library.add(Deck(name = input.trim(), jokers = jokers)))
-                    else -> update(deck.copy(name = input.trim()))
+                    else -> update(deck.copy(name = input.trim(), jokers = jokers))
                 }
                 dialog = ""
             }) { Text(when {

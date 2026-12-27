@@ -42,4 +42,23 @@ class DeckTest {
         assertEquals(Deck(id = "one", name = "Mesa", shown = listOf(5)), old.current)
         assertTrue(runCatching { Library.decode("""{"version":2}""") }.isFailure)
     }
+
+    @Test fun independentJokersAcrossDecksAndFlips() {
+        for (count in listOf(0, 2, 4, 12)) {
+            var deck = Deck(jokers = count)
+            assertTrue(runCatching { deck.mark(52 + count, true) }.isFailure)
+            for (id in 52 until deck.size) deck = deck.annotate(id, "Nota $id")
+            assertEquals(count, deck.minimumJokers)
+            for (id in 52 until deck.size) {
+                val checked = deck.mark(id, false)
+                assertNull(checked.noteAfterFlip(deck, id))
+                val shown = checked.mark(id, true)
+                assertEquals("Nota $id", shown.noteAfterFlip(checked, id))
+                assertNull(shown.noteAfterFlip(Deck(jokers = count), id))
+                assertEquals(checked, shown.remove(id, true))
+                assertEquals(deck, Library.decode(Library(listOf(shown.reset())).encode()).current)
+                assertTrue(runCatching { deck.copy(jokers = count - 1) }.isFailure)
+            }
+        }
+    }
 }
