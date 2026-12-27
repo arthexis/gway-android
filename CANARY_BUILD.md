@@ -1,5 +1,7 @@
 # Android: manual canary APKs
 
+> **Legacy Remote procedure.** This workflow belongs to [gway-remote](https://github.com/arthexis/gway-remote/blob/main/.github/workflows/android-canary.yml). Its validators require a Remote PR, run and artifact from the same repository. Do not pass a gway-android PR number or use a stable APK as a canary. Migration of this manual workflow and its consumers is tracked in [#1067](https://github.com/arthexis/gway-remote/issues/1067).
+
 A canary APK allows on-device validation **before merging an Android PR**
 without creating extra builds on routine pushes or backend merges.
 

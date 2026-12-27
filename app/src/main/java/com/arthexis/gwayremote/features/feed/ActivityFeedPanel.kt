@@ -205,7 +205,16 @@ internal fun FeedContent(state: FeedState, category: String?, busy: Boolean, off
     ModuleNotice(notice)
     // Use the whole list that can actually be shown, not the currently selected
     // slice, read receipts, or merely configured auxiliary panels.
-    val categories = state.visible(null).map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
+    val now by produceState(System.currentTimeMillis(), state.items) {
+        while (true) {
+            value = System.currentTimeMillis()
+            val remaining = state.items.mapNotNull { item ->
+                item.visibleUntil?.let { java.time.Instant.parse(it).toEpochMilli() - value }
+            }.filter { it > 0 }.minOrNull()
+            kotlinx.coroutines.delay(minOf(remaining ?: 60000L, 60000L))
+        }
+    }
+    val categories = state.visible(null, now).map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
     val activeCategory = category?.takeIf { it in categories }
     val updateCategory by rememberUpdatedState(onCategory)
     LaunchedEffect(category, activeCategory) {
@@ -222,7 +231,7 @@ internal fun FeedContent(state: FeedState, category: String?, busy: Boolean, off
     }
     privateRequests?.invoke(activeCategory == null || activeCategory == "Operaciones")
     githubAlerts?.invoke(activeCategory == null || activeCategory == "github" || activeCategory == "ci")
-    val visible = state.visible(activeCategory)
+    val visible = state.visible(activeCategory, now)
     if (visible.isEmpty() && !busy && activeCategory != "Operaciones") Text("No hay actividad para mostrar")
     for (item in visible) {
         key(item.seq) {
@@ -265,6 +274,8 @@ internal fun FeedContent(state: FeedState, category: String?, busy: Boolean, off
                             Text(item.summary, style = MaterialTheme.typography.bodyMedium)
                             Text(listOf(item.category, item.severity, item.node, item.repository)
                                 .filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                            Text(runCatching { item.ageLabel(now) }.getOrDefault(item.received),
+                                style = MaterialTheme.typography.bodySmall)
                             Text(runCatching { java.time.Instant.parse(item.time).atZone(java.time.ZoneId.systemDefault())
                                 .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) }
                                 .getOrDefault(item.time), style = MaterialTheme.typography.bodySmall)

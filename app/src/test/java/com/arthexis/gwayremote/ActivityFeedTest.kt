@@ -9,6 +9,18 @@ class ActivityFeedTest {
     private fun item(seq: Long, category: String = "deployment") =
         FeedItem(seq, "Deploy $seq", "Complete", category, "success", "2026-11-24T10:00:00Z", "2026-11-24T10:00:00Z")
 
+    @Test fun serverDeadlineSurvivesOfflineWithoutChangingLinksOrCursor() {
+        val end = "2026-11-25T10:00:00Z"
+        val now = java.time.Instant.parse(end).toEpochMilli()
+        val state = FeedState(listOf(item(3).copy(visibleUntil = end), item(2)), next = 2, more = true)
+        val restored = FeedState.fromJson(JSONObject(state.json().toString()))
+        assertEquals(2, restored.visible(null, now - 1).size)
+        assertEquals(listOf(item(2)), restored.visible(null, now))
+        assertEquals(2L, restored.next)
+        assertEquals(3L, restored.items.first().seq)
+        assertEquals("Hace 1 d", item(2).ageLabel(now))
+    }
+
     @Test fun paginationDedupReadAndCacheRoundTrip() {
         val initial = FeedState().merge(FeedPage(listOf(item(3), item(2)), 2, true), true, 100).mark(3)
         val merged = initial.merge(FeedPage(listOf(item(2), item(1, "fleet")), 1, false), false, 200)

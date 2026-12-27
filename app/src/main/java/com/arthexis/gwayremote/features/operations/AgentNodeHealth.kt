@@ -39,7 +39,7 @@ internal fun agentNodeHealth(
     // Historical session quota currently lacks this evidence; do not read
     // pickup/coordination membership or manufacture it from an account token.
     val authority = data.optJSONObject("quota_authority") ?: return unknown("Identidad de cuota sin verificar", running)
-    if (data.optJSONObject("quota")?.opt("informational") == true ||
+    if ((data.has("quota") && data.optJSONObject("quota")?.opt("informational") != false) ||
         authority.opt("account_match") != true)
         return unknown("Identidad de cuota sin verificar", running)
     if (authority.opt("ordinary_usage_allowed") == false)
