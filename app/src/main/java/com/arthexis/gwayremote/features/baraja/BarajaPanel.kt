@@ -18,6 +18,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun BarajaPanel() {
     val prefs = LocalContext.current.getSharedPreferences("baraja", Context.MODE_PRIVATE)
+    StoredBaraja(prefs)
+}
+
+@Composable
+internal fun StoredBaraja(prefs: android.content.SharedPreferences) {
     val initial = remember { runCatching { Library.decode(prefs.getString("library", null)) }.getOrNull() }
     if (initial == null) {
         Text("No se pudo leer Baraja. Los datos se conservaron.", Modifier.padding(20.dp))

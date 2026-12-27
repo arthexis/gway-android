@@ -69,4 +69,35 @@ class BarajaScreenTest {
         rule.onNodeWithText("Mesa").performScrollTo().performClick()
         rule.onNodeWithContentDescription("Joker 1").assertDoesNotExist()
     }
+
+    @Test fun migrateAndRecoverTwoJokersAfterReopeningPanel() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("baraja-test", 0)
+        val legacy = """{"decks":[{"id":"fixture","name":"Viaje","jokers":2,"shown":[53]}]}"""
+        prefs.edit().putString("library", legacy).commit()
+        val generation = mutableStateOf(0)
+        try {
+            rule.setContent { androidx.compose.runtime.key(generation.value) { StoredBaraja(prefs) } }
+            rule.onNodeWithContentDescription("Joker 3").assertDoesNotExist()
+            rule.onNodeWithText("Notas").performScrollTo().performClick()
+            rule.onNodeWithContentDescription("Joker 2").performScrollTo().performClick()
+            rule.onNode(hasSetTextAction()).performTextInput("Garantia")
+            rule.onNodeWithText("Guardar").performClick()
+            rule.onNodeWithText("Revolver").performScrollTo().performClick()
+            rule.onNodeWithText("Confirmar").performClick()
+            rule.runOnIdle { generation.value++ }
+            rule.onNodeWithText("54 ocultas de 54").assertExists()
+            rule.onNodeWithContentDescription("Joker 2").performScrollTo().performClick()
+            rule.onNodeWithContentDescription("Nota de Joker 2").performScrollTo().performClick()
+            rule.onNodeWithText("Garantia").assertExists()
+            rule.runOnIdle {
+                val restored = Library.decode(prefs.getString("library", null)).current
+                assertEquals("fixture", restored.id)
+                assertEquals(listOf(53), restored.shown)
+                assertEquals("Garantia", restored.notes[53])
+            }
+        } finally {
+            prefs.edit().remove("library").commit()
+        }
+    }
 }
