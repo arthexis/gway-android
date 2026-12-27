@@ -1,31 +1,23 @@
-# Android companion — Chunk 4
+# GWay Android
 
-Native Kotlin/Jetpack Compose client for the existing read-only GWay Remote API.
+Native Kotlin and Jetpack Compose client for GWay Remote. Use a trusted HTTPS endpoint. The client encrypts the bearer token with a per-install Android Keystore key.
 
 ## Development
 
-Requires Android SDK 35, Java 17, Gradle 8.10.2. From `android/` run `gradle :app:testDebugUnitTest :app:assembleDebug`. The CI workflow installs Gradle directly; no Gradle wrapper binary is checked in. Debug APK is uploaded as an Actions artifact for PRs and pushes to main.
+From this repository root with Android SDK 35, Java 17 and Gradle 8.10.2, run the same checks as [CI](.github/workflows/ci.yml).
 
-The app requires a **trusted HTTPS endpoint** and an API bearer token. It does not accept plaintext HTTP or disable TLS certificate validation. Chunk 3 did not install a public HTTPS gateway; the APK cannot connect to a loopback-only node until a trusted route exists. The endpoint is stored in private app preferences; the token is encrypted with a per-install Android Keystore AES-GCM key. Backups are disabled. No tokens are included in source or APK.
+```sh
+python3 -m unittest discover -s tests -v
+gradle :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:assembleRelease --no-daemon
+```
 
-Saved connection fields are hidden by default and can be reopened with the gear icon. The app currently exposes all zero-argument read-only commands advertised by the server; currently the API advertises only `probe-csms` and `status`. Expanding the server's allowlist is separate from the Android UI.\n\nThe app provides a connection test, server command discovery, and execution of read-only zero-argument operations. All network I/O runs off the UI thread. Commands are discovered from the server, not executed as shell commands.
+The shell contracts read this checkout directly. Run the separate Compose workflow for emulator coverage.
 
 ## Release distribution
 
-Every push to `main` builds and publishes a **signed** release APK with an automatically increasing version and unique `android-v0.2.<run number>` tag, including backend-only changes. If a newer `main` commit arrives before publication, the stale run refuses to publish and the newer run takes over. Configure these repository Actions secrets **before merging to `main`**:
+[Stable releases](https://github.com/arthexis/gway-android/releases/latest) are approved separately. CI builds an unsigned APK. Merging does not publish it. The [candidate workflow](.github/workflows/android-release-candidate.yml) requires a protected main revision with successful CI and builds without signing keys. Keep signing in the existing isolated service. Verify the approved artifact, signer and published digest against the receipt before declaring delivery complete.
 
-- `GWAY_APK_KEYSTORE_BASE64`: base64-encoded release JKS file
-- `GWAY_APK_STORE_PASSWORD`
-- `GWAY_APK_KEY_ALIAS`
-- `GWAY_APK_KEY_PASSWORD`
-
-If any secret is missing, the release job fails rather than publishing an unsigned APK. Preserve the signing key securely; Android updates require the same signing identity. Do not put signing credentials in the repository. Download from `https://github.com/arthexis/gway-remote/releases`. A stable URL is available after the first release: `https://github.com/arthexis/gway-remote/releases/latest/download/gway-remote.apk`.
-
-Local builds default to versionCode 4 and versionName 0.1.3; main CI overrides these with the workflow run number. Signed APK publishing requires configured secrets.
-
-## Limitations
-
-This initial UI displays structured JSON responses and discovers read-only commands. It does not include push notifications, background polling, QR provisioning, charger control, or deployments. On-device validation and real HTTPS routing are pending.
+Keep the [legacy bridge](https://github.com/arthexis/gway-remote/releases/tag/android-v0.2.820) available to older installations. See [cutover acceptance](https://github.com/arthexis/gway-remote/issues/1067).
 
 ## In-app updates
 
@@ -36,10 +28,6 @@ The update mechanism requires a newly published signed release. PR artifacts and
 ## Manual LCD and sound controls
 
 The app provides two separate printable ASCII input fields of at most 16 characters each. The server independently enforces both limits and publishes a 30-second event through the existing `gway-lcd-sound` LCD lockfile runner; normal rotation resumes afterward. The mobile API process must run as the same user as the LCD runner and have write access to `~/.local/state/lcd-lockfiles`. The sound selector offers the existing `ok`, `notice`, `attention`, `warning`, `error`, `busy`, and `critical` sounds via the installed `/usr/local/bin/sound` utility. There is no arbitrary shell execution.
-
-## Consolidated release on merge
-
-Merging any PR to main runs Android tests and attempts to publish a newly versioned signed release APK. The signing secrets must be configured, and an existing release with the same version is never overwritten. The updater discovers the signed release using GitHub's release metadata and SHA-256 asset digest. No release is published from PR builds; device testing remains necessary.
 
 ## Composable command surface — UI-1 foundation
 
