@@ -1,0 +1,46 @@
+name: Baraja UI
+on:
+  pull_request:
+    paths:
+      - 'app/src/**/features/baraja/**'
+      - '.github/workflows/baraja-ui.yml'
+permissions:
+  contents: read
+jobs:
+  narrow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+          cache-read-only: true
+      - name: Enable KVM
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb shell wm size 720x1560
+            adb shell wm density 320
+            gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.arthexis.gwayremote.features.baraja.BarajaScreenTest --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: baraja-test-results
+          path: app/build/outputs/androidTest-results/**/*.xml
+          if-no-files-found: error
+          retention-days: 7
