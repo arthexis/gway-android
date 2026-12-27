@@ -53,4 +53,41 @@ class AgentNodeHealthTest {
         assertTrue(agentNodeHealth(fixture(state = "running"), true, now).running)
         assertFalse(agentNodeHealth(fixture(state = "running"), true, now, stale = true).running)
     }
+
+    @Test fun planAwareDisplayNeverAuthorizesWork() {
+        for (plan in listOf("plus", "pro", "prolite")) {
+            val plus = plan == "plus"
+            val data = authorized(fixture())
+            val budget = data.getJSONObject("budget")
+            val short = budget.getJSONObject("five_hour")
+            short.put("applicable", plus)
+            if (!plus) {
+                short.put("available", false)
+                short.remove("remaining_percent")
+                short.remove("resets_at")
+            }
+            budget.getJSONObject("weekly").put("applicable", true)
+            val names = org.json.JSONArray()
+            if (plus) names.put("five_hour")
+            data.put("quota", JSONObject().put("plan", plan).put("informational", true)
+                .put("applicable_windows", names.put("weekly")))
+            val pacing = JSONObject().put("actual_used_percent", 50)
+                .put("working_linear_expected_used_percent", 6.14)
+            data.put("budget_pacing", JSONObject().put("weekly", pacing))
+            val expected = if (plus) "50%" else "N/A"
+            assertEquals("5H $expected · Semanal 50% · WLE 6.14%", quotaSummary(data, now))
+            assertEquals(AgentNodeAvailability.UNKNOWN, agentNodeHealth(data, true, now).availability)
+            assertTrue(quotaSummary(data, now.plusSeconds(901))!!.endsWith("Semanal ? · WLE ?"))
+            pacing.remove("working_linear_expected_used_percent")
+            pacing.put("linear_expected_used_percent", 25)
+            assertTrue(quotaSummary(data, now)!!.endsWith("WLE ?"))
+            if (plus) {
+                short.put("available", false)
+                assertTrue(quotaSummary(data, now)!!.startsWith("5H ?"))
+            } else {
+                short.put("remaining_percent", 88)
+                assertNull(quotaSummary(data, now))
+            }
+        }
+    }
 }
