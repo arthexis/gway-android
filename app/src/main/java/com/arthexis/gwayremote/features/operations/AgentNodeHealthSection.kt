@@ -120,6 +120,9 @@ internal fun AgentNodeHealthSection(
             Text(node, style = MaterialTheme.typography.labelMedium)
             Column {
                 Text(result.label, color = color, style = MaterialTheme.typography.labelMedium)
+                if (!aged && !snapshot.offline) quotaSummary(snapshot.status, now)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall)
+                }
                 if (result.running) Text("Ejecución en curso confirmada",
                     style = MaterialTheme.typography.bodySmall)
             }
