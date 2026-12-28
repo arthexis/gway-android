@@ -259,31 +259,29 @@ internal fun RequestReceipt(request: OperatorRequest, marks: FeedDismissals, bus
     val received = request.createdAt?.let { java.time.Instant.parse(it).toEpochMilli() }
         ?: return
     AuxiliaryReceipt(marks, "request:${request.id}", received, request.expires) {
-        OutlinedCard(Modifier.fillMaxWidth().testTag("feed-request-${request.id}")) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(request.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    CardLinkButton("Ver detalle de la operación", onClick = onDetail)
-                }
-                if (request.state == "pending") {
-                    Text(request.question, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    if (!request.multiple) {
-                        ModuleActions {
-                            request.choices.forEach { choice ->
-                                OutlinedButton(enabled = !busy, onClick = {
-                                    if (request.canAnswer(setOf(choice.id), "")) {
-                                        onAnswer(request.answer(setOf(choice.id), ""))
-                                    }
-                                }) { Text(choice.label) }
-                            }
+        Column(Modifier.testTag("feed-request-${request.id}").padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(request.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                CardLinkButton("Ver detalle de la operación", onClick = onDetail)
+            }
+            if (request.state == "pending") {
+                Text(request.question, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (!request.multiple) {
+                    ModuleActions {
+                        request.choices.forEach { choice ->
+                            OutlinedButton(enabled = !busy, onClick = {
+                                if (request.canAnswer(setOf(choice.id), "")) {
+                                    onAnswer(request.answer(setOf(choice.id), ""))
+                                }
+                            }) { Text(choice.label) }
                         }
                     }
-                    if (request.multiple || request.allowText) {
-                        TextButton(enabled = !busy, onClick = onDetail) { Text("Responder") }
-                    }
-                } else {
-                    Text(requestStateLabel(request.state))
                 }
+                if (request.multiple || request.allowText) {
+                    TextButton(enabled = !busy, onClick = onDetail) { Text("Responder") }
+                }
+            } else {
+                Text(requestStateLabel(request.state))
             }
         }
     }
