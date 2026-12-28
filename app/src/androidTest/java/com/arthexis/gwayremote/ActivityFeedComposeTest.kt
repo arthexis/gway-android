@@ -217,7 +217,7 @@ class ActivityFeedComposeTest {
                 val date = rule.onNodeWithTag("$tag-received", useUnmergedTree = true).performScrollTo()
                 val outer = card.getUnclippedBoundsInRoot()
                 val inner = date.getUnclippedBoundsInRoot()
-                assertTrue("$tag at profile $index has a measurable timestamp", inner.height > 0.dp)
+                assertTrue("$tag at profile $index has a measurable timestamp", inner.bottom > inner.top)
                 assertTrue("$tag at profile $index has date $inner outside card $outer",
                     inner.left >= outer.left && inner.right <= outer.right &&
                         inner.top >= outer.top && inner.bottom <= outer.bottom)
