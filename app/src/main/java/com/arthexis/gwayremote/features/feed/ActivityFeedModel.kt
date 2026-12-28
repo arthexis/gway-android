@@ -36,8 +36,17 @@ private fun JSONObject.deadline(): String? = optString("visible_until").takeIf {
     it.length in 1..40 && runCatching { Instant.parse(it).toEpochMilli() }.isSuccess
 }
 
-internal fun FeedItem.ageLabel(now: Long): String {
-    val minutes = ((now - Instant.parse(received).toEpochMilli()) / 60000).coerceAtLeast(0)
+internal const val WEEK_MS = 7 * CACHE_AGE_MS
+
+internal fun deadline(received: Long, until: String?) =
+    minOf(received + WEEK_MS, until?.let { Instant.parse(it).toEpochMilli() } ?: Long.MAX_VALUE)
+
+internal val FeedItem.receipt get() = Instant.parse(received).toEpochMilli()
+internal val FeedItem.expiry get() = deadline(receipt, visibleUntil)
+internal fun FeedItem.ageLabel(now: Long) = ageLabel(receipt, now)
+
+internal fun ageLabel(receipt: Long, now: Long): String {
+    val minutes = ((now - receipt) / 60000).coerceAtLeast(0)
     return when {
         minutes < 1 -> "Ahora"
         minutes < 60 -> "Hace $minutes min"
@@ -93,18 +102,21 @@ internal data class FeedState(
     val read: Set<Long> = emptySet(),
     val next: Long? = null,
     val more: Boolean = false,
-    val savedAt: Long = 0
+    val savedAt: Long = 0,
+    val scanned: Int = items.size
 ) {
     fun prefetchCursor(busy: Boolean, offline: Boolean, notice: String?): Long? =
         next.takeIf { more && !busy && !offline && notice == null }
 
     fun merge(page: FeedPage, fresh: Boolean, now: Long): FeedState {
+        // Expired or cleared pages still consume the automatic pagination budget.
+        val count = (if (fresh) 0 else scanned) + page.items.size
         val combined = (if (fresh) page.items else items + page.items)
-            .distinctBy { it.seq }.sortedByDescending { it.seq }.take(CACHE_LIMIT)
+            .filter { now < it.expiry }.distinctBy { it.seq }.sortedByDescending { it.seq }.take(CACHE_LIMIT)
         // Retain read markers across refresh for bounded recently seen receipts.
         val kept = read.sortedDescending().take(CACHE_LIMIT).toSet()
         return copy(items = combined, read = kept, next = page.next,
-            more = page.more && combined.size < CACHE_LIMIT, savedAt = now)
+            more = page.more && count < CACHE_LIMIT, savedAt = now, scanned = count)
     }
 
     fun mark(seq: Long): FeedState = if (items.none { it.seq == seq }) this
@@ -113,12 +125,12 @@ internal data class FeedState(
     fun visible(category: String?, now: Long = System.currentTimeMillis()): List<FeedItem> =
         items.filter { item ->
             item.seq !in read && (category == null || item.category == category) &&
-                (item.visibleUntil == null || Instant.parse(item.visibleUntil).isAfter(Instant.ofEpochMilli(now)))
+                now < item.expiry
         }
 
     fun json() = JSONObject().put("items", JSONArray(items.map { it.json() }))
         .put("read", JSONArray(read.toList())).put("next", next ?: JSONObject.NULL)
-        .put("more", more).put("saved_at", savedAt)
+        .put("more", more).put("saved_at", savedAt).put("scanned", scanned)
 
     companion object {
         fun fromJson(value: JSONObject): FeedState {
@@ -132,10 +144,10 @@ internal data class FeedState(
                     v.getString("received"), v.optString("node"), v.optString("repository"),
                     safeFeedLink(v.optString("url")), v.optString("event_type"), v.deadline())
             }
-            require(items.all { it.seq > 0 } && items.zipWithNext().all { (a,b) -> a.seq > b.seq })
+            require(items.all { it.seq > 0 && it.receipt >= 0 } && items.zipWithNext().all { (a,b) -> a.seq > b.seq })
             return FeedState(items, (0 until r.length()).map { r.getLong(it) }.toSet(),
                 if (value.isNull("next")) null else value.getLong("next"),
-                value.getBoolean("more"), value.getLong("saved_at"))
+                value.getBoolean("more"), value.getLong("saved_at"), value.optInt("scanned", items.size))
         }
     }
 }

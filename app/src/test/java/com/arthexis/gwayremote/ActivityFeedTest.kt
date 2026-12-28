@@ -26,14 +26,53 @@ class ActivityFeedTest {
         val merged = initial.merge(FeedPage(listOf(item(2), item(1, "fleet")), 1, false), false, 200)
         assertEquals(listOf(3L, 2L, 1L), merged.items.map { it.seq })
         assertEquals(setOf(3L), merged.read)
-        assertEquals(listOf(1L), merged.visible("fleet").map { it.seq })
+        assertEquals(listOf(1L), merged.visible("fleet", 300L).map { it.seq })
         val restored = FeedState.fromJson(JSONObject(merged.json().toString()))
         assertEquals(merged, restored)
-        assertEquals(listOf(2L, 1L), restored.visible(null).map { it.seq })
-        assertEquals(listOf(2L), restored.visible("deployment").map { it.seq })
+        assertEquals(listOf(2L, 1L), restored.visible(null, 300L).map { it.seq })
+        assertEquals(listOf(2L), restored.visible("deployment", 300L).map { it.seq })
         val refreshed = restored.merge(FeedPage(listOf(item(4), item(3), item(2)), 2, true), true, 300)
-        assertEquals(listOf(4L, 2L), refreshed.visible(null).map { it.seq })
+        assertEquals(listOf(4L, 2L), refreshed.visible(null, 300L).map { it.seq })
         assertEquals(setOf(3L), merged.merge(FeedPage(listOf(item(4)), 4, true), true, 300).read)
+    }
+
+    @Test fun receiptCapsAllCategoriesEvenWhenReplayedWithLaterEventOrDeadline() {
+        val receipt = item(1).receipt
+        val end = receipt + WEEK_MS
+        val items = listOf("notification", "github", "system", "deployment", "unknown").mapIndexed { index, category ->
+            item(10L - index, category).copy(severity = "critical",
+                time = java.time.Instant.ofEpochMilli(end).toString(),
+                visibleUntil = if (index == 0) null else java.time.Instant.ofEpochMilli(end + WEEK_MS).toString())
+        }
+        val page = FeedPage(items, 6, true)
+        val cached = FeedState.fromJson(FeedState().merge(page, true, end - 1).json())
+        assertEquals(items, cached.visible(null, end - 1))
+        for (now in listOf(end, end + 1)) {
+            assertTrue(cached.visible(null, now).isEmpty())
+            for (fresh in listOf(true, false)) {
+                val replay = cached.merge(page, fresh, now)
+                assertTrue(replay.items.isEmpty())
+                assertEquals(6L, replay.next)
+                assertTrue(replay.more)
+            }
+        }
+    }
+
+    @Test fun expiredPagesStillStopAutoPagination() {
+        val end = item(1).receipt + WEEK_MS
+        var state = FeedState()
+        repeat(CACHE_LIMIT / PAGE_SIZE) { page ->
+            val rows = List(PAGE_SIZE) { item((CACHE_LIMIT - page * PAGE_SIZE - it).toLong()) }
+            state = state.merge(FeedPage(rows, rows.last().seq, true), page == 0, end)
+        }
+        assertFalse(state.more)
+        assertTrue(state.items.isEmpty())
+    }
+
+    @Test fun zoneChangesOnlyTheLocalPartOfReceiptTime() {
+        val t = item(1).receipt
+        assertEquals("2026-11-24 10:00 · Hace 2 min", receiptLabel(t, t + 120000, java.time.ZoneId.of("UTC")))
+        assertEquals("2026-11-24 04:00 · Hace 2 min", receiptLabel(t, t + 120000, java.time.ZoneId.of("America/Costa_Rica")))
     }
 
     @Test fun linksAndModuleNavigationAreRestricted() {

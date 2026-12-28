@@ -141,13 +141,14 @@ internal fun ActivityFeedPanel(endpoint: String, token: String, onNavigate: (Str
         Text("Actividad reciente", style = MaterialTheme.typography.titleMedium)
         ModuleNotice(if (isCanary) "Feed aislado: requiere prueba USB autorizada." else "Configura la API Key y el endpoint HTTPS desde el menú lateral.")
     } else {
-        FeedContent(state, category, busy, offline, notice,
+        val marks = remember(endpoint, token) { FeedDismissals(context, endpoint, token) }
+        val shown = state.copy(items = state.items.filter { marks.allows("item:${it.seq}", it.receipt) })
+        FeedContent(shown, category, busy, offline, if (marks.failed) "No se pudo guardar el estado del feed" else notice,
             onCategory = { category = it },
             onRead = { seq ->
-                val snapshot = state.mark(seq)
-                // Publish only after the atomic local write succeeds.
-                if (runCatching { cache.write(token, snapshot) }.getOrDefault(false)) {
-                    state = snapshot
+                val item = state.items.firstOrNull { it.seq == seq }
+                if (item != null && marks.dismiss("item:$seq", item.receipt)) {
+                    state = state.mark(seq)
                     notice = null
                 } else {
                     notice = "No se pudo marcar como leído"
@@ -155,9 +156,9 @@ internal fun ActivityFeedPanel(endpoint: String, token: String, onNavigate: (Str
             },
             allowExternalActions = !isCanary,
             paging = paging,
-            githubAlerts = { show -> GitHubActivityAlerts(endpoint, token, refreshRequest, show) },
+            githubAlerts = { show -> GitHubActivityAlerts(endpoint, token, refreshRequest, show, marks) },
             privateRequests = if (requestToken.isNotBlank()) {
-                { show -> FeedOperatorRequests(requestToken, refreshRequest, requestNavigation, show) }
+                { show -> FeedOperatorRequests(requestToken, refreshRequest, requestNavigation, show, marks) }
             } else null,
             onNavigate = onNavigate,
             onLink = { link ->
@@ -209,7 +210,7 @@ internal fun FeedContent(state: FeedState, category: String?, busy: Boolean, off
         while (true) {
             value = System.currentTimeMillis()
             val remaining = state.items.mapNotNull { item ->
-                item.visibleUntil?.let { java.time.Instant.parse(it).toEpochMilli() - value }
+                item.expiry - value
             }.filter { it > 0 }.minOrNull()
             kotlinx.coroutines.delay(minOf(remaining ?: 60000L, 60000L))
         }
@@ -235,37 +236,7 @@ internal fun FeedContent(state: FeedState, category: String?, busy: Boolean, off
     if (visible.isEmpty() && !busy && activeCategory != "Operaciones") Text("No hay actividad para mostrar")
     for (item in visible) {
         key(item.seq) {
-            val dismissAction by rememberUpdatedState(onRead)
-            val canDismiss by rememberUpdatedState(!busy)
-            val dismiss = rememberSwipeToDismissBoxState(
-                confirmValueChange = { value ->
-                    if (canDismiss && value == SwipeToDismissBoxValue.EndToStart) dismissAction(item.seq)
-                    // Only the durable read-state update removes the card. A failed write
-                    // returns it to its resting position instead of hiding the receipt.
-                    false
-                }
-            )
-            SwipeToDismissBox(
-                state = dismiss,
-                enableDismissFromStartToEnd = false,
-                enableDismissFromEndToStart = !busy,
-                modifier = Modifier.fillMaxWidth().testTag("feed-item-${item.seq}").semantics {
-                    customActions = if (busy) emptyList() else listOf(
-                        CustomAccessibilityAction("Marcar leído") { dismissAction(item.seq); true }
-                    )
-                },
-                backgroundContent = {
-                    if (dismiss.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
-                        Surface(Modifier.fillMaxSize(), shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.secondaryContainer) {
-                            Box(Modifier.fillMaxSize().padding(end = 16.dp), contentAlignment = Alignment.CenterEnd) {
-                                Icon(Icons.Filled.Check, contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                            }
-                        }
-                    }
-                }
-            ) {
+            DismissibleReceipt("feed-item-${item.seq}", busy, { onRead(item.seq) }) {
                 OutlinedCard(Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -274,11 +245,6 @@ internal fun FeedContent(state: FeedState, category: String?, busy: Boolean, off
                             Text(item.summary, style = MaterialTheme.typography.bodyMedium)
                             Text(listOf(item.category, item.severity, item.node, item.repository)
                                 .filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                            Text(runCatching { item.ageLabel(now) }.getOrDefault(item.received),
-                                style = MaterialTheme.typography.bodySmall)
-                            Text(runCatching { java.time.Instant.parse(item.time).atZone(java.time.ZoneId.systemDefault())
-                                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) }
-                                .getOrDefault(item.time), style = MaterialTheme.typography.bodySmall)
                         }
                         if (allowExternalActions) {
                             // Keep independent internal/external destinations, without a bottom action row.
@@ -294,10 +260,69 @@ internal fun FeedContent(state: FeedState, category: String?, busy: Boolean, off
                             }
                         }
                     }
+                    ReceiptLine(item.receipt, now, Modifier.padding(start = 12.dp, bottom = 10.dp))
                 }
             }
         }
     }
     if (paging) LinearProgressIndicator(Modifier.fillMaxWidth())
-    else if (!state.more && state.items.size >= CACHE_LIMIT) Text("Límite de historial local alcanzado")
+    else if (!state.more && state.scanned >= CACHE_LIMIT) Text("Límite de historial local alcanzado")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DismissibleReceipt(tag: String, busy: Boolean, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    val dismissAction by rememberUpdatedState(onDismiss)
+    val canDismiss by rememberUpdatedState(!busy)
+    val dismiss = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (canDismiss && value == SwipeToDismissBoxValue.EndToStart) dismissAction()
+            // Only the durable read-state update removes the card. A failed write
+            // returns it to its resting position instead of hiding the receipt.
+            false
+        }
+    )
+    SwipeToDismissBox(
+        state = dismiss,
+        enableDismissFromStartToEnd = false,
+        enableDismissFromEndToStart = !busy,
+        modifier = Modifier.fillMaxWidth().testTag(tag).semantics {
+            customActions = if (busy) emptyList() else listOf(
+                CustomAccessibilityAction("Marcar leído") { dismissAction(); true }
+            )
+        },
+        backgroundContent = {
+            if (dismiss.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+                Surface(Modifier.fillMaxSize(), shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Box(Modifier.fillMaxSize().padding(end = 16.dp), contentAlignment = Alignment.CenterEnd) {
+                        Icon(Icons.Filled.Check, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                    }
+                }
+            }
+        }
+    ) {
+        content()
+    }
+}
+
+@Composable
+internal fun AuxiliaryReceipt(marks: FeedDismissals, id: String, received: Long, until: String?,
+                              content: @Composable () -> Unit) {
+    if (!marks.allows(id, received)) return
+    val end = deadline(received, until)
+    val now by produceState(System.currentTimeMillis(), end) {
+        while (true) {
+            value = System.currentTimeMillis()
+            if (value >= end) break
+            kotlinx.coroutines.delay(minOf(end - value, 60000L))
+        }
+    }
+    if (now < end) DismissibleReceipt("feed-$id", false, { marks.dismiss(id, received) }) {
+        Column(Modifier.fillMaxWidth()) {
+            content()
+            ReceiptLine(received, now)
+        }
+    }
 }
