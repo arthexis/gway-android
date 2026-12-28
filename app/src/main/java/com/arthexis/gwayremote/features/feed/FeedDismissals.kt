@@ -5,6 +5,7 @@ import android.util.AtomicFile
 import androidx.compose.runtime.*
 import androidx.compose.material3.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Modifier
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
@@ -13,7 +14,7 @@ import java.time.format.DateTimeFormatter
 import org.json.JSONObject
 
 private fun digest(value: String) = MessageDigest.getInstance("SHA-256")
-    .digest(value.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
+    .digest(value.toByteArray()).let { java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
 
 // Independent of the disposable 24h page cache. Never store tokens or card content.
 // Home and Settings use this on the main thread, keyed to the saved connection.
@@ -96,9 +97,13 @@ internal fun ClearFeedButton(endpoint: String, token: String) {
     )
 }
 
-@Composable
-internal fun ReceiptLine(received: Long, now: Long) {
-    val local = Instant.ofEpochMilli(received).atZone(ZoneId.systemDefault())
+internal fun receiptLabel(received: Long, now: Long, zone: ZoneId): String {
+    val local = Instant.ofEpochMilli(received).atZone(zone)
         .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-    Text("$local · ${ageLabel(received, now)}", style = MaterialTheme.typography.bodySmall)
+    return "$local · ${ageLabel(received, now)}"
+}
+
+@Composable
+internal fun ReceiptLine(received: Long, now: Long, modifier: Modifier = Modifier) {
+    Text(receiptLabel(received, now, ZoneId.systemDefault()), modifier, style = MaterialTheme.typography.bodySmall)
 }

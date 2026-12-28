@@ -58,6 +58,23 @@ class ActivityFeedTest {
         }
     }
 
+    @Test fun expiredPagesStillStopAutoPagination() {
+        val end = item(1).receipt + WEEK_MS
+        var state = FeedState()
+        repeat(CACHE_LIMIT / PAGE_SIZE) { page ->
+            val rows = List(PAGE_SIZE) { item((CACHE_LIMIT - page * PAGE_SIZE - it).toLong()) }
+            state = state.merge(FeedPage(rows, rows.last().seq, true), page == 0, end)
+        }
+        assertFalse(state.more)
+        assertTrue(state.items.isEmpty())
+    }
+
+    @Test fun zoneChangesOnlyTheLocalPartOfReceiptTime() {
+        val t = item(1).receipt
+        assertEquals("2026-11-24 10:00 · Hace 2 min", receiptLabel(t, t + 120000, java.time.ZoneId.of("UTC")))
+        assertEquals("2026-11-24 04:00 · Hace 2 min", receiptLabel(t, t + 120000, java.time.ZoneId.of("America/Costa_Rica")))
+    }
+
     @Test fun linksAndModuleNavigationAreRestricted() {
         assertEquals("deployments", item(1).moduleId)
         assertNull(item(1, "unknown").moduleId)

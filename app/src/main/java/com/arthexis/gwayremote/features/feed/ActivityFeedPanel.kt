@@ -260,13 +260,13 @@ internal fun FeedContent(state: FeedState, category: String?, busy: Boolean, off
                             }
                         }
                     }
-                    ReceiptLine(item.receipt, now)
+                    ReceiptLine(item.receipt, now, Modifier.padding(start = 12.dp, bottom = 10.dp))
                 }
             }
         }
     }
     if (paging) LinearProgressIndicator(Modifier.fillMaxWidth())
-    else if (!state.more && state.items.size >= CACHE_LIMIT) Text("Límite de historial local alcanzado")
+    else if (!state.more && state.scanned >= CACHE_LIMIT) Text("Límite de historial local alcanzado")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

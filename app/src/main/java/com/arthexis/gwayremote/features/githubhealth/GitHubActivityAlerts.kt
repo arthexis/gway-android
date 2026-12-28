@@ -87,28 +87,35 @@ internal fun GitHubActivityAlerts(endpoint: String, token: String, refresh: Long
     ModuleNotice(if (badLink) "No se pudo abrir el enlace" else null)
     alerts.forEach { alert ->
         key(alert.repository, alert.id) {
-            AuxiliaryReceipt(marks, alert.feedId, marks.first(alert.feedId), null) {
-                OutlinedCard(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(alert.title, style = MaterialTheme.typography.titleSmall)
-                            Text(alert.repository, style = MaterialTheme.typography.bodySmall)
-                            Text("Siguiente acción: " + alert.action)
-                        }
-                        alert.url?.let { link ->
-                            CardLinkButton("Abrir evidencia en GitHub", onClick = {
-                                try {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
-                                    badLink = false
-                                } catch (_: ActivityNotFoundException) { badLink = true }
-                                catch (_: SecurityException) { badLink = true }
-                            }, external = true)
-                        }
-                    }
-                }
+            GitHubReceipt(alert, marks) { link ->
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+                    badLink = false
+                } catch (_: ActivityNotFoundException) { badLink = true }
+                catch (_: SecurityException) { badLink = true }
             }
         }
     }
 }
 
 private val GitHubActivityAlert.feedId get() = "github:$repository:$id"
+
+@Composable
+internal fun GitHubReceipt(alert: GitHubActivityAlert, marks: FeedDismissals, onOpen: (String) -> Unit) {
+    AuxiliaryReceipt(marks, alert.feedId, marks.first(alert.feedId), null) {
+        OutlinedCard(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(alert.title, style = MaterialTheme.typography.titleSmall)
+                    Text(alert.repository, style = MaterialTheme.typography.bodySmall)
+                    Text("Siguiente acción: " + alert.action)
+                }
+                alert.url?.let { link ->
+                    CardLinkButton("Abrir evidencia en GitHub", onClick = {
+                        onOpen(link)
+                    }, external = true)
+                }
+            }
+        }
+    }
+}
