@@ -1,6 +1,8 @@
 package com.arthexis.gwayremote.features.requests
 
 import androidx.compose.foundation.layout.*
+import com.arthexis.gwayremote.features.feed.AuxiliaryReceipt
+import com.arthexis.gwayremote.features.feed.FeedDismissals
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -32,13 +34,13 @@ import kotlinx.coroutines.withContext
 /** This source is private to the current responder. Never copy it into the
  * public activity cache or identify it by the public feed sequence number. */
 @Composable
-internal fun FeedOperatorRequests(token: String, refreshRequest: Long, requestNavigation: Long, visible: Boolean) {
+internal fun FeedOperatorRequests(token: String, refreshRequest: Long, requestNavigation: Long, visible: Boolean, marks: FeedDismissals) {
     if (LocalContext.current.packageName != PRODUCTION_PACKAGE || !validRequestToken(token)) return
-    key(token) { RequestCards(token, refreshRequest, requestNavigation, visible) }
+    key(token) { RequestCards(token, refreshRequest, requestNavigation, visible, marks) }
 }
 
 @Composable
-private fun RequestCards(token: String, refreshRequest: Long, requestNavigation: Long, visible: Boolean) {
+private fun RequestCards(token: String, refreshRequest: Long, requestNavigation: Long, visible: Boolean, marks: FeedDismissals) {
     val client = remember(token) { OperatorRequestTransport(token) }
     val scope = rememberCoroutineScope()
     var items by remember { mutableStateOf<List<OperatorRequest>>(emptyList()) }
@@ -149,30 +151,34 @@ private fun RequestCards(token: String, refreshRequest: Long, requestNavigation:
         if (loaded && items.isEmpty()) Text("No hay solicitudes pendientes.")
         items.forEach { request ->
             key(request.id) {
-                OutlinedCard(Modifier.fillMaxWidth().testTag("feed-request-${request.id}")) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(request.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                            CardLinkButton("Ver detalle de la operación", onClick = { detailId = request.id })
-                        }
-                        if (request.state == "pending") {
-                            Text(request.question, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            if (!request.multiple) {
-                                ModuleActions {
-                                    request.choices.forEach { choice ->
-                                        OutlinedButton(enabled = !busy, onClick = {
-                                            if (request.canAnswer(setOf(choice.id), "")) {
-                                                confirmAnswer = request to request.answer(setOf(choice.id), "")
-                                            }
-                                        }) { Text(choice.label) }
+                val received = request.createdAt?.let { java.time.Instant.parse(it).toEpochMilli() }
+                    ?: return@key
+                AuxiliaryReceipt(marks, "request:${request.id}", received, request.expires) {
+                    OutlinedCard(Modifier.fillMaxWidth().testTag("feed-request-${request.id}")) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(request.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                                CardLinkButton("Ver detalle de la operación", onClick = { detailId = request.id })
+                            }
+                            if (request.state == "pending") {
+                                Text(request.question, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                if (!request.multiple) {
+                                    ModuleActions {
+                                        request.choices.forEach { choice ->
+                                            OutlinedButton(enabled = !busy, onClick = {
+                                                if (request.canAnswer(setOf(choice.id), "")) {
+                                                    confirmAnswer = request to request.answer(setOf(choice.id), "")
+                                                }
+                                            }) { Text(choice.label) }
+                                        }
                                     }
                                 }
+                                if (request.multiple || request.allowText) {
+                                    TextButton(enabled = !busy, onClick = { detailId = request.id }) { Text("Responder") }
+                                }
+                            } else {
+                                Text(requestStateLabel(request.state))
                             }
-                            if (request.multiple || request.allowText) {
-                                TextButton(enabled = !busy, onClick = { detailId = request.id }) { Text("Responder") }
-                            }
-                        } else {
-                            Text(requestStateLabel(request.state))
                         }
                     }
                 }

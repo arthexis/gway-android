@@ -64,8 +64,8 @@ class ActivityFeedComposeTest {
 
     @Test fun filtersOfflineReadAndNavigation() {
         var state by mutableStateOf(FeedState(items = listOf(
-            FeedItem(2, "Deploy completed", "Example", "deployment", "success", "2026-11-24T10:00:00Z", "2026-11-24T10:00:00Z"),
-            FeedItem(1, "Node connected", "Example", "fleet", "info", "2026-11-24T09:00:00Z", "2026-11-24T09:00:00Z")
+            FeedItem(2, "Deploy completed", "Example", "deployment", "success", "2026-11-24T10:00:00Z", java.time.Instant.now().toString()),
+            FeedItem(1, "Node connected", "Example", "fleet", "info", "2026-11-24T09:00:00Z", java.time.Instant.now().toString())
         ), next = 1, more = true))
         var category by mutableStateOf<String?>(null)
         var opened = ""
@@ -100,6 +100,51 @@ class ActivityFeedComposeTest {
         rule.onNodeWithContentDescription("Abrir módulo").performScrollTo().performClick()
         rule.runOnIdle { assertEquals("system", opened) }
     }
+    @Test fun auxiliarySwipesAndSettingsSurviveReopeningWithoutCrossingAccounts() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val token = java.util.UUID.randomUUID().toString()
+        fun open() = FeedDismissals(context, FEED_ORIGIN, token)
+        val marks = open()
+        val old = System.currentTimeMillis() - 120000L
+        val ids = listOf("github:repo:1", "request:2")
+        marks.observe(ids, old)
+        rule.setContent {
+            MaterialTheme {
+                ModulePage {
+                    ids.forEach { id ->
+                        key(id) {
+                            AuxiliaryReceipt(marks, id, marks.first(id), null) {
+                                androidx.compose.material3.Text(id)
+                            }
+                        }
+                    }
+                    AuxiliaryReceipt(marks, "expired", old - WEEK_MS, null) {
+                        androidx.compose.material3.Text("expired")
+                    }
+                    ClearFeedButton(FEED_ORIGIN, token)
+                }
+            }
+        }
+        rule.onNodeWithText("expired").assertDoesNotExist()
+        for (id in ids) {
+            rule.onNodeWithTag("feed-$id").performScrollTo().performTouchInput { swipeLeft() }
+            rule.waitUntil(5000) { !marks.allows(id, old) }
+            rule.onNodeWithText(id).assertDoesNotExist()
+        }
+        rule.onNodeWithText("Limpiar todo el feed").performScrollTo().performClick()
+        rule.onNodeWithText("Cancelar").performClick()
+        assertEquals(true, open().allows("item:1", old))
+        rule.onNodeWithText("Limpiar todo el feed").performClick()
+        rule.onNodeWithText("Limpiar").performClick()
+        rule.onNodeWithText("Feed limpio").assertExists()
+        val restored = open()
+        restored.observe(ids, old + 60000)
+        ids.forEach { assertEquals(old, restored.first(it)) }
+        assertEquals(false, restored.allows("item:1", old))
+        assertEquals(true, restored.allows("item:3", System.currentTimeMillis() + 1000))
+        assertEquals(true, FeedDismissals(context, FEED_ORIGIN, token + "b").allows("item:1", old))
+    }
+
     @Test fun emptyFeedOmitsDecorativeHintAndFiltersButKeepsRequestStatus() {
         rule.setContent {
             MaterialTheme {

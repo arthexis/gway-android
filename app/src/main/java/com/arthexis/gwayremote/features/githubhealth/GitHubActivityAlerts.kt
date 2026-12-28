@@ -2,6 +2,8 @@ package com.arthexis.gwayremote.features.githubhealth
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import com.arthexis.gwayremote.features.feed.AuxiliaryReceipt
+import com.arthexis.gwayremote.features.feed.FeedDismissals
 import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -58,7 +60,7 @@ internal fun actionableGitHubAlerts(report: JSONObject): List<GitHubActivityAler
 /** Reuse the authenticated report as a private projection. Do not republish
  * report details into the global activity outbox, persist them, or send push. */
 @Composable
-internal fun GitHubActivityAlerts(endpoint: String, token: String, refresh: Long, visible: Boolean) {
+internal fun GitHubActivityAlerts(endpoint: String, token: String, refresh: Long, visible: Boolean, marks: FeedDismissals) {
     val context = LocalContext.current
     var alerts by remember(endpoint, token) { mutableStateOf(emptyList<GitHubActivityAlert>()) }
     var unavailable by remember(endpoint, token) { mutableStateOf(false) }
@@ -70,6 +72,9 @@ internal fun GitHubActivityAlerts(endpoint: String, token: String, refresh: Long
             }
             // Replace by identity instead of appending the hourly report.
             alerts = actionableGitHubAlerts(report)
+            if (alerts.isNotEmpty()) {
+                marks.observe(alerts.map { it.feedId }, java.time.Instant.parse(report.getString("completed_at")).toEpochMilli())
+            }
             unavailable = report.optString("status") != "available"
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) {
@@ -82,24 +87,28 @@ internal fun GitHubActivityAlerts(endpoint: String, token: String, refresh: Long
     ModuleNotice(if (badLink) "No se pudo abrir el enlace" else null)
     alerts.forEach { alert ->
         key(alert.repository, alert.id) {
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().padding(12.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(alert.title, style = MaterialTheme.typography.titleSmall)
-                        Text(alert.repository, style = MaterialTheme.typography.bodySmall)
-                        Text("Siguiente acción: " + alert.action)
-                    }
-                    alert.url?.let { link ->
-                        CardLinkButton("Abrir evidencia en GitHub", onClick = {
-                            try {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
-                                badLink = false
-                            } catch (_: ActivityNotFoundException) { badLink = true }
-                            catch (_: SecurityException) { badLink = true }
-                        }, external = true)
+            AuxiliaryReceipt(marks, alert.feedId, marks.first(alert.feedId), null) {
+                OutlinedCard(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(alert.title, style = MaterialTheme.typography.titleSmall)
+                            Text(alert.repository, style = MaterialTheme.typography.bodySmall)
+                            Text("Siguiente acción: " + alert.action)
+                        }
+                        alert.url?.let { link ->
+                            CardLinkButton("Abrir evidencia en GitHub", onClick = {
+                                try {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+                                    badLink = false
+                                } catch (_: ActivityNotFoundException) { badLink = true }
+                                catch (_: SecurityException) { badLink = true }
+                            }, external = true)
+                        }
                     }
                 }
             }
         }
     }
 }
+
+private val GitHubActivityAlert.feedId get() = "github:$repository:$id"
