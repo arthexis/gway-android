@@ -48,6 +48,10 @@ internal data class BibleStats(val books: Int, val chapters: Int)
 
 /** Fixed read-only transport. */
 internal interface LiturgiaSource {
+    suspend fun hours(day: LocalDate, hour: String? = null, demo: Boolean = false): OfficeDay =
+        throw UnsupportedOperationException("hours")
+    suspend fun hoursCoverage(demo: Boolean = false): OfficeCoverage =
+        throw UnsupportedOperationException("hours_coverage")
     suspend fun analytics(edition: String): BibleStats
     suspend fun translations(): List<Edition>
     suspend fun books(edition: String): List<BibleBook>

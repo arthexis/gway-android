@@ -16,6 +16,16 @@ internal class AuthenticatedLiturgiaSource(private val endpoint: String, private
             response.getJSONObject("result").also { require(it.getInt("schema_version") == 1) }
         }
 
+    override suspend fun hours(day: LocalDate, hour: String?, demo: Boolean): OfficeDay {
+        require(hour == null || hour in officeIds)
+        val args = JSONObject().put("day", day.toString()).put("demo", demo)
+        if (hour != null) args.put("hour", hour)
+        return decodeOffice(read("hours", args), day, hour, demo)
+    }
+
+    override suspend fun hoursCoverage(demo: Boolean): OfficeCoverage =
+        decodeCoverage(read("hours_coverage", JSONObject().put("demo", demo)), demo)
+
     override suspend fun analytics(edition: String): BibleStats {
         val data = read("analytics", JSONObject().put("translation", edition))
         require(data.getString("translation_id") == edition)
