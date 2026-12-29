@@ -217,7 +217,7 @@ internal fun LiturgiaPanel(source: LiturgiaSource, libraryOverride: LiturgiaLoca
                     ModuleNotice("La edición seleccionada no está instalada. Elige otra explícitamente.")
                 }
             }
-            TabRow(selectedTabIndex = tab) {
+            ScrollableTabRow(selectedTabIndex = tab, edgePadding = 4.dp) {
                 listOf("Hoy", "Biblia", "Buscar", "Calendario", "Horas").forEachIndexed { i, title ->
                     Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
                 }
@@ -544,19 +544,23 @@ internal fun officeNotice(status: String, empty: Boolean): String = when {
 }
 
 @Composable
-private fun OfficeView(source: LiturgiaSource, day: LocalDate, onDate: (LocalDate) -> Unit,
+private fun OfficeView(source: LiturgiaSource, selectedDay: LocalDate, selectDay: (LocalDate) -> Unit,
     hour: String, onHour: (String) -> Unit, retry: Int, open: (String) -> Unit) {
     var demo by remember(source) { mutableStateOf(false) }
-    var result by remember(source, day, hour, demo, retry) { mutableStateOf(Load<OfficeDay>(loading = true)) }
-    LaunchedEffect(source, day, hour, demo, retry) {
+    var demoDay by remember(source, demo) { mutableStateOf(selectedDay) }
+    val day = if (demo) demoDay else selectedDay
+    val onDate: (LocalDate) -> Unit = { if (demo) demoDay = it else selectDay(it) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var result by remember(source, day, hour, demo, retry, attempt) { mutableStateOf(Load<OfficeDay>(loading = true)) }
+    LaunchedEffect(source, day, hour, demo, retry, attempt) {
         result = load { source.hours(day, hour, demo) }
     }
     Text("Liturgia de las Horas", style = MaterialTheme.typography.titleLarge)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { onDate(day.minusDays(1)) }) { Text("Anterior") }
-        TextButton(onClick = { onDate(LocalDate.now(liturgiaZone)) }) { Text("Ir a hoy") }
-        TextButton(onClick = { onDate(day.plusDays(1)) }) { Text("Siguiente") }
+    if (demo) Text("Modo de ejemplo · Datos sintéticos", color = MaterialTheme.colorScheme.primary)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(modifier = Modifier.weight(1f), onClick = { onDate(day.minusDays(1)) }) { Text("Anterior") }
+        TextButton(modifier = Modifier.weight(1f), onClick = { onDate(LocalDate.now(liturgiaZone)) }) { Text("Ir a hoy") }
+        TextButton(modifier = Modifier.weight(1f), onClick = { onDate(day.plusDays(1)) }) { Text("Siguiente") }
     }
     Text("$day · Monterrey")
     Choice("Hora", officeOptions.first { it.first == hour }.second, officeOptions, onHour)
@@ -564,7 +568,7 @@ private fun OfficeView(source: LiturgiaSource, day: LocalDate, onDate: (LocalDat
     OutlinedButton(onClick = { open("https://sistemas.cem.org.mx/liturgia_app/") }) {
         Text("Consultar Liturgia de las Horas en CEM")
     }
-    Text("Elige la fecha y la Hora en el sitio de la CEM.", style = MaterialTheme.typography.bodySmall)
+    Text("El enlace abre la página general. Elige allí la fecha y la Hora.", style = MaterialTheme.typography.bodySmall)
     canticleLink(hour)?.let { (label, url) ->
         Text("Cántico bíblico habitual. No confirma las lecturas de esta fecha.")
         TextButton(onClick = { open(url) }) { Text("$label · DHH en Bible Gateway") }
@@ -572,7 +576,10 @@ private fun OfficeView(source: LiturgiaSource, day: LocalDate, onDate: (LocalDat
     HorizontalDivider()
     Text("Melquisedec", style = MaterialTheme.typography.titleMedium)
     ModuleLoading(result.loading)
-    ModuleNotice(if (result.error) "Consulta no disponible. Desliza para reintentar." else null, result.error)
+    if (result.error) {
+        ModuleNotice("Consulta no disponible.", true)
+        OutlinedButton(onClick = { attempt++ }) { Text("Reintentar consulta") }
+    }
     result.value?.let { data ->
         val entry = data.hours.singleOrNull()?.takeIf { data.date == day && it.id == hour }
         Text(officeNotice(data.status, entry?.examples.isNullOrEmpty()))
