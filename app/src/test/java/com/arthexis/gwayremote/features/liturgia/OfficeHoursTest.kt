@@ -34,4 +34,19 @@ class OfficeHoursTest {
         data.put("hours", JSONArray())
         assertTrue(decodeOffice(data, day, "vespers", false).hours.isEmpty())
     }
+
+    @Test fun canticlesAreExactAndIndependentOfCalendar() {
+        val prefix = "https://www.biblegateway.com/passage/?search=Lucas+1%3A"
+        assertEquals(prefix + "68-79&version=DHH", canticleLink("lauds")?.second)
+        assertEquals(prefix + "46-55&version=DHH", canticleLink("vespers")?.second)
+        for (id in officeIds - setOf("lauds", "vespers")) assertNull(canticleLink(id))
+    }
+
+    @Test fun noticesDistinguishAbsenceAndHiddenPartials() {
+        assertTrue(officeNotice("incomplete", true).contains("incompleto"))
+        assertTrue(officeNotice("unavailable", true).contains("Sin datos"))
+        assertTrue(officeNotice("provider_disabled", true).contains("desactivada"))
+        assertTrue(officeNotice("synthetic", true).contains("Sin bloques"))
+        assertTrue(officeNotice("synthetic", false).contains("sintético"))
+    }
 }

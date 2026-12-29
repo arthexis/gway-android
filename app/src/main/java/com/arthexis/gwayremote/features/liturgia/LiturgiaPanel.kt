@@ -90,7 +90,7 @@ internal fun LiturgiaPanel(source: LiturgiaSource, libraryOverride: LiturgiaLoca
     externalOpener: ((String) -> Unit)? = null) {
     val context = LocalContext.current
     var browserError by remember(source) { mutableStateOf(false) }
-    val openDhh: (String) -> Unit = { url ->
+    val openExternal: (String) -> Unit = { url ->
         browserError = false
         try {
             if (externalOpener != null) externalOpener(url)
@@ -102,6 +102,7 @@ internal fun LiturgiaPanel(source: LiturgiaSource, libraryOverride: LiturgiaLoca
     var bookmarks by remember(library) { mutableStateOf(library.bookmarks()) }
     var history by remember(library) { mutableStateOf(library.history()) }
     var readingMode by rememberSaveable(source) { mutableStateOf(false) }
+    var officeHour by rememberSaveable(source) { mutableStateOf("lauds") }
     var tab by rememberSaveable(source) { mutableIntStateOf(0) }
     var edition by rememberSaveable(source) { mutableStateOf(DEFAULT_EDITION) }
     var editions by remember(source) { mutableStateOf(Load<List<Edition>>(loading = true)) }
@@ -115,6 +116,7 @@ internal fun LiturgiaPanel(source: LiturgiaSource, libraryOverride: LiturgiaLoca
             delay(Duration.between(now, today.plusDays(1).atStartOfDay(liturgiaZone)).toMillis().coerceAtLeast(1))
         }
     }
+    var officeDay by rememberSaveable(source, stateSaver = dateSaver) { mutableStateOf(day) }
     var form by rememberSaveable(source) { mutableStateOf("auto") }
     var dayData by remember(source, day, form) { mutableStateOf(Load<DayReadings>(loading = true)) }
     var bookId by rememberSaveable(source, edition) { mutableStateOf("") }
@@ -199,7 +201,7 @@ internal fun LiturgiaPanel(source: LiturgiaSource, libraryOverride: LiturgiaLoca
             })
         }) {
         ModulePage {
-            Text("Lecturas, Biblia y búsqueda", style = MaterialTheme.typography.bodyMedium)
+            Text("Lecturas, Biblia, búsqueda y Horas", style = MaterialTheme.typography.bodyMedium)
             ModuleNotice(if (browserError) "No se pudo abrir el navegador." else null, browserError)
             val available = editions.value.orEmpty()
             val selected = available.firstOrNull { it.id == edition }
@@ -216,7 +218,7 @@ internal fun LiturgiaPanel(source: LiturgiaSource, libraryOverride: LiturgiaLoca
                 }
             }
             TabRow(selectedTabIndex = tab) {
-                listOf("Hoy", "Biblia", "Buscar", "Calendario").forEachIndexed { i, title ->
+                listOf("Hoy", "Biblia", "Buscar", "Calendario", "Horas").forEachIndexed { i, title ->
                     Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
                 }
             }
@@ -257,7 +259,7 @@ internal fun LiturgiaPanel(source: LiturgiaSource, libraryOverride: LiturgiaLoca
                         omitted.isNotEmpty() -> "rc-liturgia-dhh-partial"
                         else -> "rc-liturgia-dhh-complete"
                     }
-                    Button(onClick = { link?.let { openDhh(it.url) } }, enabled = link != null,
+                    Button(onClick = { link?.let { openExternal(it.url) } }, enabled = link != null,
                         modifier = Modifier.fillMaxWidth().testTag(linkTag)) {
                         Text("Leer en DHH")
                         Spacer(Modifier.width(8.dp))
@@ -362,7 +364,7 @@ internal fun LiturgiaPanel(source: LiturgiaSource, libraryOverride: LiturgiaLoca
                         onClick = { request = VerseRequest(Passage(bookId, chapter, range?.first, range?.last)) }) { Text("Consultar") }
                     if (edition == DEFAULT_EDITION && validPassage) {
                         dhhUrl(listOf(Passage(bookId, chapter, range?.first, range?.last).asDhhPassage()))?.let { url ->
-                            TextButton(onClick = { openDhh(url) }) { Text("Leer pasaje en DHH") }
+                            TextButton(onClick = { openExternal(url) }) { Text("Leer pasaje en DHH") }
                         }
                     }
                     if (externalOnly) ModuleNotice("Libro no instalado en DHH local. Disponible en la edición en línea.")
@@ -397,11 +399,11 @@ internal fun LiturgiaPanel(source: LiturgiaSource, libraryOverride: LiturgiaLoca
                             listOf("" to "Sin comparación") + available.filter { it.id != edition }.map { it.id to it.name }) { compareEdition = it }
                     }
                     ResultPage(passageData, request?.offset ?: 0, pageSize = 100,
-                        onPage = { offset -> request = request?.copy(offset = offset) }, enlarged = readingMode, onDhh = openDhh)
+                        onPage = { offset -> request = request?.copy(offset = offset) }, enlarged = readingMode, onDhh = openExternal)
                     if (compareEdition.isNotBlank() && request != null) {
                         Text("Comparación", style = MaterialTheme.typography.titleMedium)
                         ResultPage(comparison, request?.offset ?: 0, pageSize = 100,
-                            onPage = { offset -> request = request?.copy(offset = offset) }, enlarged = readingMode, onDhh = openDhh)
+                            onPage = { offset -> request = request?.copy(offset = offset) }, enlarged = readingMode, onDhh = openExternal)
                     }
                     Text("Marcadores", style = MaterialTheme.typography.titleMedium)
                     bookmarks.filter { it.edition == edition }.forEach { saved ->
@@ -413,6 +415,8 @@ internal fun LiturgiaPanel(source: LiturgiaSource, libraryOverride: LiturgiaLoca
                     }
                     if (history.isNotEmpty()) TextButton(onClick = { history = library.clearHistory() }) { Text("Borrar historial") }
                 }
+                4 -> OfficeView(source, officeDay, { officeDay = it }, officeHour,
+                    { officeHour = it }, retry, openExternal)
                 3 -> FixedCalendarView(day, today, dayData.value?.takeIf { it.date == day }?.color, onSelect = { day = it; tab = 0 }, onToday = { today = LocalDate.now(liturgiaZone); day = today; tab = 0 })
                 else -> {
                     OutlinedTextField(query, { query = it }, label = { Text("Palabra o frase") },
@@ -432,7 +436,7 @@ internal fun LiturgiaPanel(source: LiturgiaSource, libraryOverride: LiturgiaLoca
                     searchRequest?.let { Text("Resultados: " + it.query.query) }
                     ResultPage(searchData, searchRequest?.offset ?: 0, pageSize = 25,
                         onPage = { searchRequest = searchRequest?.copy(offset = it) },
-                        onVerse = { openPassage(Passage(it.bookId, it.chapter, it.number, it.number)) }, onDhh = openDhh)
+                        onVerse = { openPassage(Passage(it.bookId, it.chapter, it.number, it.number)) }, onDhh = openExternal)
                 }
             }
         }
@@ -511,6 +515,81 @@ private fun ResultPage(state: Load<VersePage>, offset: Int, pageSize: Int, onPag
         ModuleActions {
             OutlinedButton(enabled = offset > 0, onClick = { onPage((offset - pageSize).coerceAtLeast(0)) }) { Text("Anterior") }
             OutlinedButton(enabled = result.nextOffset != null, onClick = { result.nextOffset?.let(onPage) }) { Text("Más") }
+        }
+    }
+}
+
+// General Gospel canticles, never a claim about the selected day's propers.
+// https://www.usccb.org/prayer-and-worship/liturgy-of-the-hours
+internal fun canticleLink(hour: String): Pair<String, String>? {
+    val (name, passage) = when (hour) {
+        "lauds" -> "Benedictus · Lc 1,68-79" to DhhPassage("LUK", 1, 68, last = 79)
+        "vespers" -> "Magníficat · Lc 1,46-55" to DhhPassage("LUK", 1, 46, last = 55)
+        else -> return null
+    }
+    return dhhUrl(listOf(passage))?.let { name to it }
+}
+
+private val officeNames = listOf("Invitatorio", "Oficio de lecturas", "Laudes", "Tercia",
+    "Sexta", "Nona", "Vísperas", "Completas")
+private val officeOptions = officeIds.zip(officeNames)
+
+internal fun officeNotice(status: String, empty: Boolean): String = when {
+    status == "provider_disabled" -> "Fuente local desactivada."
+    status == "incomplete" -> "Oficio incompleto. Se omiten los bloques parciales."
+    status == "unavailable" -> "Sin datos disponibles. El día podría estar incompleto."
+    status != "synthetic" -> "Fuente no compatible."
+    empty -> "Sin bloques para esta Hora."
+    else -> "Ejemplo sintético · No es el oficio real."
+}
+
+@Composable
+private fun OfficeView(source: LiturgiaSource, day: LocalDate, onDate: (LocalDate) -> Unit,
+    hour: String, onHour: (String) -> Unit, retry: Int, open: (String) -> Unit) {
+    var demo by remember(source) { mutableStateOf(false) }
+    var result by remember(source, day, hour, demo, retry) { mutableStateOf(Load<OfficeDay>(loading = true)) }
+    LaunchedEffect(source, day, hour, demo, retry) {
+        result = load { source.hours(day, hour, demo) }
+    }
+    Text("Liturgia de las Horas", style = MaterialTheme.typography.titleLarge)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { onDate(day.minusDays(1)) }) { Text("Anterior") }
+        TextButton(onClick = { onDate(LocalDate.now(liturgiaZone)) }) { Text("Ir a hoy") }
+        TextButton(onClick = { onDate(day.plusDays(1)) }) { Text("Siguiente") }
+    }
+    Text("$day · Monterrey")
+    Choice("Hora", officeOptions.first { it.first == hour }.second, officeOptions, onHour)
+    Text("El oficio mexicano completo aún no está autorizado para mostrarse aquí.")
+    OutlinedButton(onClick = { open("https://sistemas.cem.org.mx/liturgia_app/") }) {
+        Text("Consultar Liturgia de las Horas en CEM")
+    }
+    Text("Elige la fecha y la Hora en el sitio de la CEM.", style = MaterialTheme.typography.bodySmall)
+    canticleLink(hour)?.let { (label, url) ->
+        Text("Cántico bíblico habitual. No confirma las lecturas de esta fecha.")
+        TextButton(onClick = { open(url) }) { Text("$label · DHH en Bible Gateway") }
+    }
+    HorizontalDivider()
+    Text("Melquisedec", style = MaterialTheme.typography.titleMedium)
+    ModuleLoading(result.loading)
+    ModuleNotice(if (result.error) "Consulta no disponible. Desliza para reintentar." else null, result.error)
+    result.value?.let { data ->
+        val entry = data.hours.singleOrNull()?.takeIf { data.date == day && it.id == hour }
+        Text(officeNotice(data.status, entry?.examples.isNullOrEmpty()))
+        if (demo && data.status == "synthetic" && entry != null) {
+            entry.variant?.let { Text("Vísperas $it") }
+            entry.examples.forEach { Text(it) }
+        }
+    }
+    TextButton(onClick = { demo = !demo }) {
+        Text(if (demo) "Salir del ejemplo" else "Probar con datos sintéticos")
+    }
+    if (demo) {
+        Text("Solo hay ejemplos del 24 y 25 de diciembre de 2026.")
+        Row {
+            for (d in 24..25) TextButton(onClick = { onDate(LocalDate.of(2026, 12, d)) }) {
+                Text("$d dic 2026")
+            }
         }
     }
 }

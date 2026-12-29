@@ -48,6 +48,13 @@ class AndroidRcLiturgiaContractTest {
         val days = CopyOnWriteArrayList<Pair<LocalDate, String>>()
         val searches = CopyOnWriteArrayList<Int>()
         val reads = CopyOnWriteArrayList<Pair<String, Passage>>()
+        override suspend fun hours(day: LocalDate, hour: String?, demo: Boolean): OfficeDay {
+            if (!demo) return OfficeDay("provider_disabled", day, emptyList())
+            if (day.year != 2026 || day.monthValue != 12 || day.dayOfMonth !in 24..25)
+                return OfficeDay("unavailable", day, emptyList())
+            val variant = if (hour != "vespers") null else if (day.dayOfMonth == 24) "I" else "II"
+            return OfficeDay("synthetic", day, listOf(OfficeHour(requireNotNull(hour), variant, listOf("Ejemplo"))))
+        }
         override suspend fun analytics(edition: String) = BibleStats(1, 2)
         override suspend fun translations() = listOf(
             Edition("spanishdhh", "Fixture DHH", true), Edition("sblm", "Fixture permitted", true))
@@ -350,5 +357,28 @@ class AndroidRcLiturgiaContractTest {
         rule.onNodeWithText("FIXTURE PRIVATE ERROR", substring = true).assertDoesNotExist()
         rule.onNodeWithText("GEN 1:26").assertDoesNotExist()
         assertEquals(listOf(0, 25, 0), source.searches.toList())
+    }
+
+    @Test fun hoursUsesExternalSourcesAndExplicitExamples() {
+        val opened = CopyOnWriteArrayList<String>()
+        val source = Fixture()
+        rule.setContent { MaterialTheme { LiturgiaPanel(source, library, { opened.add(it) }) } }
+        click("Horas")
+        rule.onNodeWithText("Fuente local desactivada.").assertExists()
+        click("Consultar Liturgia de las Horas en CEM")
+        click("Benedictus · Lc 1,68-79 · DHH en Bible Gateway")
+        assertEquals(listOf("https://sistemas.cem.org.mx/liturgia_app/",
+            "https://www.biblegateway.com/passage/?search=Lucas+1%3A68-79&version=DHH"), opened.toList())
+        click("Laudes")
+        rule.onNodeWithText("Vísperas").performClick()
+        click("Probar con datos sintéticos")
+        click("24 dic 2026")
+        rule.onNodeWithText("Vísperas I").assertExists()
+        click("25 dic 2026")
+        rule.onNodeWithText("Vísperas II").assertExists()
+        click("Salir del ejemplo")
+        rule.onNodeWithText("Vísperas II").assertDoesNotExist()
+        click("Hoy")
+        rule.onNodeWithText("Liturgia de las Horas").assertDoesNotExist()
     }
 }
