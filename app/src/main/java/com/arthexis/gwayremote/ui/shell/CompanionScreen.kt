@@ -233,6 +233,7 @@ internal fun CompanionScreen(
                     "system" -> if (watchtower == null) {
                         OperationModulePage(selectedModuleId, feedConnection.first, feedConnection.second)
                     } else WatchtowerNodes(watchtower, feedConnection.first, feedConnection.second)
+                    "baraja" -> com.arthexis.gwayremote.features.baraja.BarajaPanel()
                     "cards" -> CardsPanel(nfcLaunch, onNfcConsumed)
                     "csms" -> CsmsTabs {
                         if (watchtower == null) {

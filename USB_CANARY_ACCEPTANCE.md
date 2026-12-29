@@ -1,5 +1,7 @@
 # Physical Android canary acceptance on gway-001
 
+> **Legacy Remote procedure.** This workflow belongs to [gway-remote](https://github.com/arthexis/gway-remote/blob/main/.github/workflows/android-canary.yml). Its validators require a Remote PR, run and artifact from the same repository. Do not pass a gway-android PR number or use a stable APK as a canary. Migration of this manual workflow and its consumers is tracked in [#1067](https://github.com/arthexis/gway-remote/issues/1067).
+
 ## Model
 
 The existing manual GitHub Actions workflow in `.github/workflows/android-canary.yml` compiles two signed artifacts **from the same exact PR HEAD**: `gway-remote-canary.apk` and `gway-remote-canary-test.apk`. It also supplies `SHA256SUMS` and `PROVENANCE.txt`. The app ID is **`com.arthexis.gwayremote.canary`**, separate from production. Versions start with `0.0.1-canary.<workflow run number>-<SHA12>`.

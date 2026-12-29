@@ -172,6 +172,9 @@ internal fun ModuleSettingsPage(
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (currentIsSaved && saved != null) {
+            com.arthexis.gwayremote.features.feed.ClearFeedButton(saved.first, saved.second)
+        }
         ModuleSectionTitle("Apariencia")
         ModuleActions {
             AppearanceMode.entries.forEach { mode ->

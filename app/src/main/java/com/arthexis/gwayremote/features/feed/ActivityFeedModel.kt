@@ -14,12 +14,12 @@ internal data class FeedItem(
     val seq: Long, val title: String, val summary: String, val category: String,
     val severity: String, val time: String, val received: String,
     val node: String = "", val repository: String = "", val url: String? = null,
-    val eventType: String = ""
+    val eventType: String = "", val visibleUntil: String? = null
 ) {
     fun json() = JSONObject().put("seq", seq).put("title", title).put("summary", summary)
         .put("category", category).put("severity", severity).put("time", time)
         .put("received", received).put("node", node).put("repository", repository)
-        .put("url", url ?: JSONObject.NULL).put("event_type", eventType)
+        .put("url", url ?: JSONObject.NULL).put("event_type", eventType).put("visible_until", visibleUntil)
 
     val moduleId: String? get() = when (category) {
         "deployment", "deployments" -> "deployments"
@@ -28,6 +28,30 @@ internal data class FeedItem(
         "ocpp", "csms" -> "csms"
         "odoo" -> "odoo-quotations"
         else -> null
+    }
+}
+
+// A missing or unreadable deadline never hides a receipt.
+private fun JSONObject.deadline(): String? = optString("visible_until").takeIf {
+    it.length in 1..40 && runCatching { Instant.parse(it).toEpochMilli() }.isSuccess
+}
+
+internal const val WEEK_MS = 7 * CACHE_AGE_MS
+
+internal fun deadline(received: Long, until: String?) =
+    minOf(received + WEEK_MS, until?.let { Instant.parse(it).toEpochMilli() } ?: Long.MAX_VALUE)
+
+internal val FeedItem.receipt get() = Instant.parse(received).toEpochMilli()
+internal val FeedItem.expiry get() = deadline(receipt, visibleUntil)
+internal fun FeedItem.ageLabel(now: Long) = ageLabel(receipt, now)
+
+internal fun ageLabel(receipt: Long, now: Long): String {
+    val minutes = ((now - receipt) / 60000).coerceAtLeast(0)
+    return when {
+        minutes < 1 -> "Ahora"
+        minutes < 60 -> "Hace $minutes min"
+        minutes < 1440 -> "Hace ${minutes / 60} h"
+        else -> "Hace ${minutes / 1440} d"
     }
 }
 
@@ -62,7 +86,8 @@ internal fun parseFeedPage(value: JSONObject): FeedPage {
         FeedItem(seq, data.getString("title").take(160), data.getString("summary").take(1024),
             data.getString("category").take(256), data.getString("severity").take(32),
             occurred, received, data.optString("node").take(256),
-            data.optString("repository").take(256), safeFeedLink(data.optString("url")), event.optString("type").take(256))
+            data.optString("repository").take(256), safeFeedLink(data.optString("url")), event.optString("type").take(256),
+            row.deadline())
     }
     require(items.zipWithNext().all { (a,b) -> a.seq > b.seq })
     val next = if (value.isNull("next_cursor")) null else value.getLong("next_cursor")
@@ -77,29 +102,35 @@ internal data class FeedState(
     val read: Set<Long> = emptySet(),
     val next: Long? = null,
     val more: Boolean = false,
-    val savedAt: Long = 0
+    val savedAt: Long = 0,
+    val scanned: Int = items.size
 ) {
     fun prefetchCursor(busy: Boolean, offline: Boolean, notice: String?): Long? =
         next.takeIf { more && !busy && !offline && notice == null }
 
     fun merge(page: FeedPage, fresh: Boolean, now: Long): FeedState {
+        // Expired or cleared pages still consume the automatic pagination budget.
+        val count = (if (fresh) 0 else scanned) + page.items.size
         val combined = (if (fresh) page.items else items + page.items)
-            .distinctBy { it.seq }.sortedByDescending { it.seq }.take(CACHE_LIMIT)
+            .filter { now < it.expiry }.distinctBy { it.seq }.sortedByDescending { it.seq }.take(CACHE_LIMIT)
         // Retain read markers across refresh for bounded recently seen receipts.
         val kept = read.sortedDescending().take(CACHE_LIMIT).toSet()
         return copy(items = combined, read = kept, next = page.next,
-            more = page.more && combined.size < CACHE_LIMIT, savedAt = now)
+            more = page.more && count < CACHE_LIMIT, savedAt = now, scanned = count)
     }
 
     fun mark(seq: Long): FeedState = if (items.none { it.seq == seq }) this
         else copy(read = (read + seq).sortedDescending().take(CACHE_LIMIT).toSet())
 
-    fun visible(category: String?): List<FeedItem> =
-        items.filter { it.seq !in read && (category == null || it.category == category) }
+    fun visible(category: String?, now: Long = System.currentTimeMillis()): List<FeedItem> =
+        items.filter { item ->
+            item.seq !in read && (category == null || item.category == category) &&
+                now < item.expiry
+        }
 
     fun json() = JSONObject().put("items", JSONArray(items.map { it.json() }))
         .put("read", JSONArray(read.toList())).put("next", next ?: JSONObject.NULL)
-        .put("more", more).put("saved_at", savedAt)
+        .put("more", more).put("saved_at", savedAt).put("scanned", scanned)
 
     companion object {
         fun fromJson(value: JSONObject): FeedState {
@@ -111,12 +142,12 @@ internal data class FeedState(
                 FeedItem(v.getLong("seq"), v.getString("title"), v.getString("summary"),
                     v.getString("category"), v.getString("severity"), v.getString("time"),
                     v.getString("received"), v.optString("node"), v.optString("repository"),
-                    safeFeedLink(v.optString("url")), v.optString("event_type"))
+                    safeFeedLink(v.optString("url")), v.optString("event_type"), v.deadline())
             }
-            require(items.all { it.seq > 0 } && items.zipWithNext().all { (a,b) -> a.seq > b.seq })
+            require(items.all { it.seq > 0 && it.receipt >= 0 } && items.zipWithNext().all { (a,b) -> a.seq > b.seq })
             return FeedState(items, (0 until r.length()).map { r.getLong(it) }.toSet(),
                 if (value.isNull("next")) null else value.getLong("next"),
-                value.getBoolean("more"), value.getLong("saved_at"))
+                value.getBoolean("more"), value.getLong("saved_at"), value.optInt("scanned", items.size))
         }
     }
 }
