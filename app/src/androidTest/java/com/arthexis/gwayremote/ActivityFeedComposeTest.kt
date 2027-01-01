@@ -1,6 +1,14 @@
 package com.arthexis.gwayremote
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
@@ -13,6 +21,8 @@ import com.arthexis.gwayremote.features.githubhealth.GitHubReceipt
 import com.arthexis.gwayremote.ui.components.ModulePage
 import com.arthexis.gwayremote.ui.shell.ModuleHomePage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -151,6 +161,75 @@ class ActivityFeedComposeTest {
         assertEquals(false, restored.allows("item:1", old))
         assertEquals(true, restored.allows("item:3", System.currentTimeMillis() + 1000))
         assertEquals(true, FeedDismissals(context, endpoint, token + "b").allows("item:1", old))
+    }
+
+    @Test fun receiptStaysInsideEachHomeFeedCardAtDifferentWidthsAndFontScales() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val marks = FeedDismissals(context, "https://feed.invalid", java.util.UUID.randomUUID().toString())
+        val received = System.currentTimeMillis() - 47 * 60_000L
+        val timestamp = java.time.Instant.ofEpochMilli(received).toString()
+        val expires = java.time.Instant.ofEpochMilli(received + WEEK_MS).toString()
+        val repo = "arthexis/gway-remote"
+        val tags = listOf("feed-github:$repo:workflow", "feed-github:$repo:review",
+            "feed-request:2", "feed-request:3", "feed-item-10", "feed-item-9")
+        val alerts = listOf(
+            GitHubActivityAlert("workflow", repo, "Workflow status unverified", "Verify workflow conclusion", null),
+            GitHubActivityAlert("review", repo, "Approval pending", "Review changes", "https://github.com/$repo/pull/1")
+        )
+        marks.observe(alerts.map { "github:${it.repository}:${it.id}" }, received)
+        val pending = OperatorRequest(2, "2", "task", "Solicitud pendiente", "¿Aprobar la operación?",
+            emptyList(), false, true, expires, "pending", createdAt = timestamp)
+        val answered = pending.copy(seq = 3, id = "3", title = "Solicitud de aprobación", state = "answered")
+        val feed = FeedState(items = listOf(
+            FeedItem(10, "Deployment failed", "Example", "deployment", "critical", timestamp, timestamp),
+            FeedItem(9, "Node inventory", "Example", "fleet", "info", timestamp, timestamp)
+        ))
+        var profile by mutableIntStateOf(0)
+        rule.setContent {
+            val density = LocalDensity.current
+            val fontScale = if (profile == 2) 2f else 1f
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                MaterialTheme {
+                    key(profile) {
+                        Box(Modifier.width(if (profile == 0) 560.dp else 224.dp)) {
+                            FeedRefreshHost({}) { _, _ ->
+                                ModulePage {
+                                    FeedContent(feed, null, false, false, null, {}, {}, {}, {},
+                                        githubAlerts = { show ->
+                                            if (show) alerts.forEach { GitHubReceipt(it, marks) {} }
+                                        },
+                                        privateRequests = { show ->
+                                            if (show) listOf(pending, answered).forEach {
+                                                RequestReceipt(it, marks, false, {}, {})
+                                            }
+                                        })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (index in 0..2) {
+            rule.runOnIdle { profile = index }
+            for (tag in tags) {
+                val card = rule.onNodeWithTag("$tag-card", useUnmergedTree = true)
+                val date = rule.onNodeWithTag("$tag-received", useUnmergedTree = true).performScrollTo()
+                val outer = card.getUnclippedBoundsInRoot()
+                val inner = date.getUnclippedBoundsInRoot()
+                assertTrue("$tag at profile $index has a measurable timestamp", inner.bottom > inner.top)
+                assertTrue("$tag at profile $index has date $inner outside card $outer",
+                    inner.left >= outer.left && inner.right <= outer.right &&
+                        inner.top >= outer.top && inner.bottom <= outer.bottom)
+                date.assertTextContains(" · Hace ", substring = true)
+                val layouts = mutableListOf<TextLayoutResult>()
+                date.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { capture -> capture(layouts) }
+                val layout = layouts.single()
+                assertFalse("$tag at profile $index truncates the text", layout.hasVisualOverflow)
+                if (index == 0) assertEquals(1, layout.lineCount)
+                if (index == 2) assertTrue("The narrow, large-text date should wrap", layout.lineCount > 1)
+            }
+        }
     }
 
     @Test fun emptyFeedOmitsDecorativeHintAndFiltersButKeepsRequestStatus() {

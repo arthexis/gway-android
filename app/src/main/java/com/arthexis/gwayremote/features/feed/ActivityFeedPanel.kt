@@ -236,8 +236,9 @@ internal fun FeedContent(state: FeedState, category: String?, busy: Boolean, off
     if (visible.isEmpty() && !busy && activeCategory != "Operaciones") Text("No hay actividad para mostrar")
     for (item in visible) {
         key(item.seq) {
-            DismissibleReceipt("feed-item-${item.seq}", busy, { onRead(item.seq) }) {
-                OutlinedCard(Modifier.fillMaxWidth()) {
+            val tag = "feed-item-${item.seq}"
+            DismissibleReceipt(tag, busy, { onRead(item.seq) }) {
+                ReceiptCard(tag, item.receipt, now) {
                     Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -260,7 +261,6 @@ internal fun FeedContent(state: FeedState, category: String?, busy: Boolean, off
                             }
                         }
                     }
-                    ReceiptLine(item.receipt, now, Modifier.padding(start = 12.dp, bottom = 10.dp))
                 }
             }
         }
@@ -308,6 +308,16 @@ internal fun DismissibleReceipt(tag: String, busy: Boolean, onDismiss: () -> Uni
 }
 
 @Composable
+private fun ReceiptCard(tag: String, received: Long, now: Long,
+                        content: @Composable () -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth().testTag("$tag-card")) {
+        content()
+        ReceiptLine(received, now, Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+            .testTag("$tag-received"))
+    }
+}
+
+@Composable
 internal fun AuxiliaryReceipt(marks: FeedDismissals, id: String, received: Long, until: String?,
                               content: @Composable () -> Unit) {
     if (!marks.allows(id, received)) return
@@ -319,10 +329,8 @@ internal fun AuxiliaryReceipt(marks: FeedDismissals, id: String, received: Long,
             kotlinx.coroutines.delay(minOf(end - value, 60000L))
         }
     }
-    if (now < end) DismissibleReceipt("feed-$id", false, { marks.dismiss(id, received) }) {
-        Column(Modifier.fillMaxWidth()) {
-            content()
-            ReceiptLine(received, now)
-        }
+    val tag = "feed-$id"
+    if (now < end) DismissibleReceipt(tag, false, { marks.dismiss(id, received) }) {
+        ReceiptCard(tag, received, now, content)
     }
 }

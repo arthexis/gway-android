@@ -11,7 +11,10 @@ on:
 permissions:
   contents: read
 jobs:
-  narrow:
+  layouts:
+    strategy:
+      matrix:
+        size: [720x1560, 1280x1560]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -38,13 +41,13 @@ jobs:
           target: google_apis
           disable-animations: true
           script: |
-            adb shell wm size 720x1560
+            adb shell wm size ${{ matrix.size }}
             adb shell wm density 320
             gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.arthexis.gwayremote.ActivityFeedComposeTest --no-daemon
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: feed-test-results
+          name: feed-test-results-${{ matrix.size }}
           path: app/build/outputs/androidTest-results/**/*.xml
           if-no-files-found: error
           retention-days: 7

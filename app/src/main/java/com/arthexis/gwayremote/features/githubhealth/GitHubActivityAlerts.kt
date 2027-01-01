@@ -103,18 +103,16 @@ private val GitHubActivityAlert.feedId get() = "github:$repository:$id"
 @Composable
 internal fun GitHubReceipt(alert: GitHubActivityAlert, marks: FeedDismissals, onOpen: (String) -> Unit) {
     AuxiliaryReceipt(marks, alert.feedId, marks.first(alert.feedId), null) {
-        OutlinedCard(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().padding(12.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(alert.title, style = MaterialTheme.typography.titleSmall)
-                    Text(alert.repository, style = MaterialTheme.typography.bodySmall)
-                    Text("Siguiente acción: " + alert.action)
-                }
-                alert.url?.let { link ->
-                    CardLinkButton("Abrir evidencia en GitHub", onClick = {
-                        onOpen(link)
-                    }, external = true)
-                }
+        Row(Modifier.fillMaxWidth().padding(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(alert.title, style = MaterialTheme.typography.titleSmall)
+                Text(alert.repository, style = MaterialTheme.typography.bodySmall)
+                Text("Siguiente acción: " + alert.action)
+            }
+            alert.url?.let { link ->
+                CardLinkButton("Abrir evidencia en GitHub", onClick = {
+                    onOpen(link)
+                }, external = true)
             }
         }
     }
